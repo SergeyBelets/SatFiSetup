@@ -103,7 +103,7 @@ flowchart TD
     DZ --> PR["Мощный ПК: свой prepare и proof<br/>Публичный ZIP перехода"]
     PR -.-> ZR["Участники FROST: verify-bundle<br/>Свой подтверждённый EVM RPC"]
     PR --> ZP["Отдельный publish своего proof<br/>Полезные переходы и Fresh"]
-    G -->|"Governance distribution"| U["Create: выпуск 10 млн одному адресу<br/>Ручная рассылка и свежий fingerprint"]
+    G -->|"Governance distribution"| U["Create: выпуск 1 млрд одному адресу<br/>Ручная рассылка и свежий fingerprint"]
     G -->|"Подписи"| A["Нужные роли: свои FROST и custodian approvals"]
     L --> R
     ZP --> R
@@ -144,7 +144,7 @@ preflight по [Linux ZK runbook](ZK_PROVER_LINUX.md). Платформа вне
 
 ```mermaid
 flowchart TD
-    Issue["Один выпуск: 10 млн ULR<br/>Один согласованный получатель"] --> Pause["Пауза bootstrap<br/>Ручная рассылка ULR"]
+    Issue["Один выпуск: 1 млрд ULR<br/>Один согласованный получатель"] --> Pause["Пауза bootstrap<br/>Ручная рассылка ULR"]
     Pause --> Wallet["Кошельки владельцев"]
     Wallet --> Stake["Общий ULRStaking"]
     Wallet --> Weight["Вес владельца: кошелёк плюс собственный stake"]
@@ -163,7 +163,7 @@ flowchart TD
     Rewards --> Claim["Claim владельцу stake"]
 ```
 
-Снимок включает всех держателей от H (default 200 000 ULR) и действующих кастодианов с
+Снимок включает всех держателей от H (default 10 000 000 ULR) и действующих кастодианов с
 меньшим положительным остатком; один владелец учитывается в системном
 знаменателе один раз. Собственный stake не уменьшает вес. Делегирование меняет
 голосование, все награды сохраняются у владельца. Внесённый после 00:00 stake участвует

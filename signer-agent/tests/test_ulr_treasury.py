@@ -528,7 +528,7 @@ def test_staking_contract_is_not_a_custodian_with_all_users_tokens(env):
 
 
 def test_snapshot_totals_cannot_exceed_fixed_supply(env):
-    env.view.wallet[env.owners[0]] = 10_000_000 * 10**18
+    env.view.wallet[env.owners[0]] = 1_000_000_000 * 10**18
     with pytest.raises(ValueError, match="HOLDER_INVENTORY"):
         prepare(env)
 

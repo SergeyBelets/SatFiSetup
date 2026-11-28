@@ -225,7 +225,7 @@ class DAOClient:
         self.reward_symbol = self.read("reward", "symbol")
         if self.stake_decimals != 18 or self.reward_decimals > 18:
             raise ValueError("UNSUPPORTED_TOKEN_DECIMALS")
-        if self.read("token", "totalSupply") != 10_000_000 * 10**18:
+        if self.read("token", "totalSupply") != 1_000_000_000 * 10**18:
             raise ValueError("DAO_TOKEN_SUPPLY_MISMATCH")
         self.stable()
         return result

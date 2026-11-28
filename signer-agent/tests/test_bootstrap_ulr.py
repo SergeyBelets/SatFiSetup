@@ -56,7 +56,7 @@ def test_one_shared_graph_and_gross_fee_route(mode, backed, backend):
     if mode == "create":
         issues = [s for s in plan["steps"] if s.get("artifact") == "CustodianDAOToken"]
         assert len(issues) == 1 and issues[0]["args"] == ["ULR", "ULR", p["dao_token_recipient"]]
-        assert steps["staking"]["args"] == ["$dao_token", "$usd", "200000000000000000000000", "1"]
+        assert steps["staking"]["args"] == ["$dao_token", "$usd", "10000000000000000000000000", "1"]
         assert steps["snapshots"]["args"] == ["$staking", "$fed_auth"]
     else:
         assert not any(s.get("artifact") in set(ROOTS.values()) | {"DAOTestUSD"} for s in plan["steps"])
@@ -184,7 +184,7 @@ def enrolled_context(monkeypatch):
         return dict(authorization=address(72), registry=bundle["registry"], dkgId=state["dkg_id"], factory=address(71),
             confederationId=p["confederation_id"], dkgCoordinator=state["factory_registry"],
             totalSupply=state["supply"], name=state["token_name"], symbol="ULR", stakeToken=state["stake_token"],
-            rewardToken=roots["usd"],decimals=6,CUSTODIAN_THRESHOLD=200000*10**18,minimumStakeAmount=1,MIN_CUSTODIAN_ULR=200000*10**18)[method]
+            rewardToken=roots["usd"],decimals=6,CUSTODIAN_THRESHOLD=10000000*10**18,minimumStakeAmount=1,MIN_CUSTODIAN_ULR=10000000*10**18)[method]
     monkeypatch.setattr(treasury_policy, "contract", lambda w, k, a: objects[a])
     monkeypatch.setattr(treasury_policy, "read", read)
     monkeypatch.setattr(treasury_policy, "proven", lambda w, k, a, at, args=None: objects[a])

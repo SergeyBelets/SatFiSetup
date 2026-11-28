@@ -3,7 +3,7 @@ import re
 
 from web3 import Web3
 
-SUPPLY = 10_000_000 * 10**18
+SUPPLY = 1_000_000_000 * 10**18
 ROOTS = {"dao_token": "CustodianDAOToken", "staking": "ULRStaking",
          "snapshots": "ULRCustodianSnapshots", "usd": "IERC20Metadata"}
 
@@ -140,7 +140,7 @@ def extend(p, deploy, call, approve):
     p["integration_trust"] = dict(
         usd="enrolled USD stablecoin" if p["mode"] == "backed" else "local mintable test USD; shared across reuse profiles",
         converter="prefunded fixed quote; converted fees only", snapshots="system EVM FROST authority; historical holder inventory attestation",
-        deployment_fee="project fee policy unchanged", ulr="one fixed 10m issue in create; reuse never deploys or mints ULR")
+        deployment_fee="project fee policy unchanged", ulr="one fixed 1b issue in create; reuse never deploys or mints ULR")
 
 
 def inspect_roots(w3, profile, roots, at, *, previous_staking=False):

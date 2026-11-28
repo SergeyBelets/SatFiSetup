@@ -269,7 +269,7 @@ contract CustodianValidator is ICustodianValidator {
         if (candidateStaking != address(0)) revert CandidateSourceAlreadyBound();
         if (staking.code.length == 0) revert InvalidAddress();
         uint256 candidateThreshold = ICustodianCandidateStaking(staking).CUSTODIAN_THRESHOLD();
-        if (candidateThreshold == 0 || candidateThreshold > 10_000_000 ether) {
+        if (candidateThreshold == 0 || candidateThreshold > 1_000_000_000 ether) {
             revert InvalidAddress();
         }
         _validateFROSTApproval(approvalHash);

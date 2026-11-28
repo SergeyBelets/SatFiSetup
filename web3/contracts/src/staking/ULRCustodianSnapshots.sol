@@ -18,8 +18,8 @@ interface IULRTreasuryBinding {
 ///      This is not a proof of historical ERC-20 balances or of all token holders.
 contract ULRCustodianSnapshots {
     uint256 public immutable MIN_CUSTODIAN_ULR;
-    uint256 public constant ULR_SUPPLY = 10_000_000 ether;
-    // Bound calldata/work independently of the economic 200k eligibility rule.
+    uint256 public constant ULR_SUPPLY = 1_000_000_000 ether;
+    // Bound calldata/work independently of the economic candidate-threshold eligibility rule.
     uint256 public constant MAX_HOLDERS = 4096;
     uint256 public constant MAX_CONFEDERATIONS = 64;
 

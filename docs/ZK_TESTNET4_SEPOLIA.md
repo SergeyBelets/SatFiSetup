@@ -162,7 +162,7 @@ export BITCOIN_POLICY="$LOCAL/testnet4-policy-v2.json"
 и публичные build commitments как в [ULR bootstrap](ULR_BOOTSTRAP.md).
 [system-bootstrap-zk-testnet4.example.json](../config/system-bootstrap-zk-testnet4.example.json)
 показывает форму результирующего bundle; поля commitments проверяйте по своей
-сборке. Названия токенов задаются до invitation, выпуск governance — 10 млн.
+сборке. Названия токенов задаются до invitation, выпуск governance — 1 млрд.
 
 В `setup invite` используйте `--ethereum-network sepolia --bitcoin-network testnet4`,
 `--bitcoin-policy "$BITCOIN_POLICY"` и выбранный `--system-policy`. Согласуйте

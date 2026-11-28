@@ -191,9 +191,9 @@ JUnit либо отчёт Solidity. Пустой набор, failure, error и s
 
 ```sh
 frost-signer ulr-treasury wallet --rpc "$EVM_RPC" --config "$ULR_PIN" --owner "$OWNER"
-frost-signer ulr-treasury approve --rpc "$EVM_RPC" --config "$ULR_PIN" --amount 200000000000000000000000 --identity-file "$IDENTITY" --state "$OWNER_STATE" --id approve-ulr-1 --send
-frost-signer ulr-treasury stake --rpc "$EVM_RPC" --config "$ULR_PIN" --amount 200000000000000000000000 --identity-file "$IDENTITY" --state "$OWNER_STATE" --id stake-ulr-1 --send
-frost-signer ulr-treasury unstake --rpc "$EVM_RPC" --config "$ULR_PIN" --amount 200000000000000000000000 --identity-file "$IDENTITY" --state "$OWNER_STATE" --id unstake-ulr-1 --send
+frost-signer ulr-treasury approve --rpc "$EVM_RPC" --config "$ULR_PIN" --amount 10000000000000000000000000 --identity-file "$IDENTITY" --state "$OWNER_STATE" --id approve-ulr-1 --send
+frost-signer ulr-treasury stake --rpc "$EVM_RPC" --config "$ULR_PIN" --amount 10000000000000000000000000 --identity-file "$IDENTITY" --state "$OWNER_STATE" --id stake-ulr-1 --send
+frost-signer ulr-treasury unstake --rpc "$EVM_RPC" --config "$ULR_PIN" --amount 10000000000000000000000000 --identity-file "$IDENTITY" --state "$OWNER_STATE" --id unstake-ulr-1 --send
 ```
 
 Суммы указаны в base units (ULR: 18 decimals). Без `--send` выполняется
@@ -247,7 +247,7 @@ production artifacts и transaction journals должны оставаться �
 перенёс 1 000 000 сатоши, затем без исходных участников и представителя
 назначения вывел 996 003 сатоши и выплатил 400 сатоши из казны, сохранив backing.
 `tests/e2e/test_system_bootstrap.py` подтвердил полный create/reuse с другим
-составом, настраиваемыми именами, общей эмиссией 10 млн и pause/confirmation
+составом, настраиваемыми именами, общей эмиссией 1 млрд и pause/confirmation
 рассылки. Для повтора используйте описанные выше `evm` и `bitcoin` режимы:
 каждый сам создаёт локальные узлы и требует новый output-каталог. Отдельный
 успешный E2E не означает, что весь многочасовой `bitcoin`-слой был повторён.

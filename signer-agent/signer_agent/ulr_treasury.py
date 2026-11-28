@@ -20,8 +20,8 @@ from .operations import canonical, public_data
 from .evm_network import read_block
 
 KINDS = ("ULRCustodianSnapshots", "ULRConfederationTreasury")
-MIN_ULR = 200_000 * 10**18
-SUPPLY = 10_000_000 * 10**18
+MIN_ULR = 10_000_000 * 10**18
+SUPPLY = 1_000_000_000 * 10**18
 MAX_HOLDERS = 4096
 MAX_BOARD_INTENT_BYTES = 32768
 # Posting full intents writes each 32-byte word to a new storage slot. The

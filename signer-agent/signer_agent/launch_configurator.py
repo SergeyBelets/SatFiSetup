@@ -292,7 +292,7 @@ def wizard(c):
         if participants:
             c['threshold']=str(len(c['participants']));c['custody_threshold']=str(max(1,((len(c['participants'])-1)*7+9)//10))
     for key,label in [('threshold','Порог federation DKG'),('custody_threshold','Порог custodian DKG'),('min_custodians','Минимум кастодианов'),
-                      ('treasury','Адрес казны'),('token_recipient','Получатель всех 10 млн governance-токенов'),
+                      ('treasury','Адрес казны'),('token_recipient','Получатель всего 1 млрд governance-токенов'),
                       ('converter_numerator','Числитель котировки конвертера'),('converter_denominator','Знаменатель котировки конвертера'),
                       ('converter_funding_usd','Начальное финансирование конвертера, USD')]:ask(key,label)
     if c['bitcoin_network']!='regtest':ask('bitcoin_policy_file','Файл собственного Bitcoin checkpoint policy')

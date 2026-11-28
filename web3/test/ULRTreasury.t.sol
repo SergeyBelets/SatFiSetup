@@ -141,7 +141,7 @@ contract ULRTreasuryTest is Test {
         factory.configure("B", address(auth), address(validatorB));
         ulr = new CustodianDAOToken("ULR", "ULR", address(this));
         usd = new ULRTreasuryUSD(6);
-        staking = new ULRStaking(address(ulr), address(usd), 200_000 ether, 1);
+        staking = new ULRStaking(address(ulr), address(usd), 20_000_000 ether, 1);
         snapshots = new ULRCustodianSnapshots(address(staking), address(systemAuth));
         treasuryA = new ULRConfederationTreasury(address(factory), "A", address(snapshots), 1000 * 10**6, 9000);
         treasuryB = new ULRConfederationTreasury(address(factory), "B", address(snapshots), 1000 * 10**6, 9000);
@@ -419,7 +419,7 @@ contract ULRTreasuryTest is Test {
         vm.expectRevert(ULRCustodianSnapshots.InvalidReport.selector);
         snapshots.publishDay(report, owners, weights, allocations, 0);
         owners[1] = alice;
-        weights[0] = 199_999 ether;
+        weights[0] = 19_999_999 ether;
         bytes memory firstIndices = allocations[0].custodianIndices;
         bytes memory secondIndices = allocations[1].custodianIndices;
         allocations[0].custodianIndices = new bytes(0);
@@ -428,10 +428,10 @@ contract ULRTreasuryTest is Test {
         snapshots.publishDay(report, owners, weights, allocations, 0);
         allocations[0].custodianIndices = firstIndices;
         allocations[1].custodianIndices = secondIndices;
-        weights[0] = 9_900_000 ether;
+        weights[0] = 999_900_000 ether;
         vm.expectRevert(ULRCustodianSnapshots.InvalidReport.selector);
         snapshots.publishDay(report, owners, weights, allocations, 0);
-        weights[0] = 400_000 ether;
+        weights[0] = 40_000_000 ether;
         allocations[0].custodianIndices = hex"00";
         vm.expectRevert(ULRCustodianSnapshots.InvalidReport.selector);
         snapshots.publishDay(report, owners, weights, allocations, 0);
@@ -446,7 +446,7 @@ contract ULRTreasuryTest is Test {
         uint256[] memory weights = new uint256[](51);
         for (uint256 i; i < owners.length; ++i) {
             owners[i] = address(uint160(1000 + i));
-            weights[i] = i < 49 ? 200_000 ether : 100_000 ether;
+            weights[i] = i < 49 ? 20_000_000 ether : 10_000_000 ether;
         }
         uint256[] memory indices = new uint256[](2);
         indices[0] = 49;
@@ -457,8 +457,8 @@ contract ULRTreasuryTest is Test {
         snapshots.publishDay(report, owners, weights, allocations, op);
         (, uint256 total,,,,) = snapshots.daySnapshots(day);
         (, uint256 weight,) = snapshots.confederations(day, treasuryA.scope());
-        assertEq(total, 10_000_000 ether);
-        assertEq(weight, 200_000 ether);
+        assertEq(total, 1_000_000_000 ether);
+        assertEq(weight, 20_000_000 ether);
         usd.mint(address(treasuryA), 11_000e6);
         assertEq(treasuryA.payDay(day), 180e6);
     }

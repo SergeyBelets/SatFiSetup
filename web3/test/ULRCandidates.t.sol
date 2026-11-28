@@ -59,7 +59,7 @@ contract ULRCandidatesTest is Test {
         vm.mockCall(address(staking),abi.encodeWithSignature("CUSTODIAN_THRESHOLD()"),abi.encode(uint256(0)));
         vm.expectRevert(CustodianValidator.InvalidAddress.selector);
         validator.bindCandidateStaking(address(staking),bytes32(0));
-        vm.mockCall(address(staking),abi.encodeWithSignature("CUSTODIAN_THRESHOLD()"),abi.encode(uint256(10_000_001 ether)));
+        vm.mockCall(address(staking),abi.encodeWithSignature("CUSTODIAN_THRESHOLD()"),abi.encode(uint256(1_000_000_001 ether)));
         vm.expectRevert(CustodianValidator.InvalidAddress.selector);
         validator.bindCandidateStaking(address(staking),bytes32(0));
     }

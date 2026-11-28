@@ -86,7 +86,7 @@ conf EVM roster = BTC roster = participants[1:]  # ключи разные
 | 1 + 2 | 3-of-3 | Два отдельных 2-of-2 | 2 |
 | 1 + 4 | Минимум 4-of-5 | Два отдельных минимум 3-of-4 | 3 или 4 |
 
-H (default 200000 wallet + own stake) определяет доступность **кандидата**
+H (default 10000000 wallet + own stake) определяет доступность **кандидата**
 после tracked nomination. Он не заменяет эти quorum и не является обязательным
 балансом каждого начального custodian в bootstrap. NFT не требуется ни для
 создания федерации, ни для DKG, кандидатуры, Bitcoin-подписи или claim.

@@ -71,7 +71,7 @@ contract ULRStaking is ReentrancyGuard {
     error InvalidVotingDelegate();
 
     constructor(address ulr, address usdRewardToken, uint256 candidateThreshold, uint256 minimumStake) {
-        if (candidateThreshold == 0 || candidateThreshold > 10_000_000 ether || minimumStake == 0 || minimumStake > 10_000_000 ether) revert InvalidAmount();
+        if (candidateThreshold == 0 || candidateThreshold > 1_000_000_000 ether || minimumStake == 0 || minimumStake > 1_000_000_000 ether) revert InvalidAmount();
         CUSTODIAN_THRESHOLD = candidateThreshold;
         minimumStakeAmount = minimumStake;
         if (ulr.code.length == 0 || usdRewardToken.code.length == 0 || ulr == usdRewardToken) {

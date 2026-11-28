@@ -10,7 +10,7 @@ and `python ops/bootstrap_host.py build/check` from the repository root.
 Native Windows is rejected before importing POSIX signer state; use WSL2.
 
 Use `setup invite --ulr-policy FILE` for the [shared ULR bootstrap](../docs/ULR_BOOTSTRAP.md):
-create the fixed 10m ULR/common staking graph once, then reuse its pinned roots for
+create the fixed 1b ULR/common staking graph once, then reuse its pinned roots for
 additional confederations. The invitation commits relay/ZK selection. Bootstrap enrolls
 each treasury, binds candidates and creates delegated voting and its funded fee route.
 For the full Bitcoin graph, prepare `frost-signer system-profile` and pass

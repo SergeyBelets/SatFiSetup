@@ -50,7 +50,7 @@ contract ConfederationDAOStake is ReentrancyGuard, EIP712 {
 
     constructor(address stakeToken_, address validator_, uint256 threshold) EIP712("ConfederationDAOStake", "1") {
         if (stakeToken_.code.length == 0 || validator_.code.length == 0) revert InvalidAddress();
-        if (threshold == 0 || threshold > 10_000_000 ether) revert InvalidAmount();
+        if (threshold == 0 || threshold > 1_000_000_000 ether) revert InvalidAmount();
         CUSTODIAN_THRESHOLD = threshold;
         stakeToken = IERC20(stakeToken_);
         custodianValidator = CustodianValidator(validator_);

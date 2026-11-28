@@ -21,7 +21,7 @@ Source specification: [Custodian DAO / Governance Token](https://docs.google.com
 
 | Contract | Responsibility |
 |---|---|
-| `CustodianDAOToken` | Transferable ERC-20; exactly 10,000,000 tokens with 18 decimals minted once to the deployment recipient. No mint function. Name and symbol are constructor values. |
+| `CustodianDAOToken` | Transferable ERC-20; exactly 1,000,000,000 tokens with 18 decimals minted once to the deployment recipient. No mint function. Name and symbol are constructor values. |
 | `CustodianDAOStaking` | Free stake/unstake, per-day eligibility, reward escrow and claims, DAO signer selection. Token ownership and custodian status stay separate. |
 | `CustodianDAORateController` | Base rate and `USE_RESERVE`, both changed by a snapshot of active custodians with `ceil(2N/3)` votes. |
 | `CustodianDAODecisionBoard` | FROST-approved registry of token-holder decisions. Staked-token votes use the last completed eligible UTC day as a weight snapshot and the owner's current DAO signer. Decisions are non-executing; they cannot change the rate, reserve flag, custodians or MPC. |

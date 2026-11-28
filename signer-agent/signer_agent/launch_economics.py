@@ -3,7 +3,7 @@ from copy import deepcopy
 from decimal import Decimal, InvalidOperation
 import re
 
-DEFAULTS=dict(candidate_threshold='200000',minimum_stake='0.000000000000000001',
+DEFAULTS=dict(candidate_threshold='10000000',minimum_stake='0.000000000000000001',
     treasury_reserve_usd='1000',treasury_payout_bps='9000',
     startup=dict(enabled=False,apy_bps='0',unit_price_usd='0',duration_days='0',start_day='0',budget_usd='0'))
 
@@ -29,8 +29,8 @@ def economics(policy):
     if policy.get('version')!='2':raise ValueError('ULR_BOOTSTRAP_POLICY')
     value=deepcopy(policy.get('economics'))
     if not isinstance(value,dict) or set(value)!=set(DEFAULTS):raise ValueError('LAUNCH_ECONOMICS_SCHEMA')
-    if not 1<=units(value['candidate_threshold'],18)<=10_000_000*10**18:raise ValueError('LAUNCH_CANDIDATE_THRESHOLD')
-    if not 1<=units(value['minimum_stake'],18)<=10_000_000*10**18:raise ValueError('LAUNCH_MINIMUM_STAKE')
+    if not 1<=units(value['candidate_threshold'],18)<=1_000_000_000*10**18:raise ValueError('LAUNCH_CANDIDATE_THRESHOLD')
+    if not 1<=units(value['minimum_stake'],18)<=1_000_000_000*10**18:raise ValueError('LAUNCH_MINIMUM_STAKE')
     units(value['treasury_reserve_usd'],18);integer(value['treasury_payout_bps'],0,10000)
     s=value['startup']
     if not isinstance(s,dict) or set(s)!=set(DEFAULTS['startup']) or type(s['enabled']) is not bool:raise ValueError('LAUNCH_STARTUP_SCHEMA')

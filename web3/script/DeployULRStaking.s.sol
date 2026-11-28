@@ -15,11 +15,11 @@ contract DeployULRStaking is Script {
         require(ulr.codehash == vm.envBytes32("ULR_TOKEN_CODE_HASH"), "ULR code hash");
         require(usd.codehash == vm.envBytes32("ULR_REWARD_TOKEN_CODE_HASH"), "reward code hash");
         require(IERC20Metadata(ulr).decimals() == 18, "ULR decimals");
-        require(IERC20Metadata(ulr).totalSupply() == 10_000_000 ether, "ULR supply");
+        require(IERC20Metadata(ulr).totalSupply() == 1_000_000_000 ether, "ULR supply");
         require(IERC20Metadata(usd).decimals() <= 18, "reward decimals");
 
         vm.startBroadcast(vm.envUint("PRIVATE_KEY"));
-        staking = new ULRStaking(ulr, usd, vm.envOr("ULR_CANDIDATE_THRESHOLD", uint256(200_000 ether)), vm.envOr("ULR_MINIMUM_STAKE", uint256(1)));
+        staking = new ULRStaking(ulr, usd, vm.envOr("ULR_CANDIDATE_THRESHOLD", uint256(10_000_000 ether)), vm.envOr("ULR_MINIMUM_STAKE", uint256(1)));
         vm.stopBroadcast();
 
         console.log("ULRStaking:", address(staking));

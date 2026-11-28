@@ -70,7 +70,7 @@ deployment ID и журналом.
 
 Распределение активов не автоматическое: SDK не получает ETH/BTC из faucet,
 не рассылает governance и не продаёт BTC ради USD. При create весь выпуск
-10 млн governance поступает одному согласованному адресу. Получатель рассылает
+1 млрд governance поступает одному согласованному адресу. Получатель рассылает
 его вручную на специальной паузе; этот токен не нужен для самого DKG.
 Получателю выпуска нужен ETH на ERC20-переводы, даже если он вне DKG roster.
 На mainnet дополнительно учитываются явные factory deployment fees.
@@ -82,7 +82,7 @@ flowchart TD
     ETH["ETH в выбранной EVM<br/>У оператора также расходы деплоя"] --> JOIN["Publish и enrollment"]
     JOIN --> PAUSE["Если задано: PAUSED_FOR_FUNDING<br/>Проверить остатки участников и оператора"]
     PAUSE --> CONF["Подтверждённые balances<br/>resume с --funding-complete перед DKG"]
-    MINT["Create: ровно 10 млн governance<br/>Один согласованный получатель"] --> ULR["Пауза PAUSED_FOR_ULR_DISTRIBUTION<br/>Рассылка вручную, с ETH на переводы"]
+    MINT["Create: ровно 1 млрд governance<br/>Один согласованный получатель"] --> ULR["Пауза PAUSED_FOR_ULR_DISTRIBUTION<br/>Рассылка вручную, с ETH на переводы"]
     ULR --> FP["Подтверждённые переводы и свежий fingerprint"]
     USD["Тестовый TUSD в create<br/>Или согласованный внешний USD"] --> MODE{"Модель дохода"}
     MODE -->|"V3 in-kind"| DAO["DAO получает S и одобренные стейблкоины<br/>Расчёт из фактических поступлений"]

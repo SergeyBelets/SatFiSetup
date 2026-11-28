@@ -15287,8 +15287,8 @@
       "sha256": "e53b036529cfa330c6d1b44b4baf92ccf3567a3edc2b0f3003f81f452af38a2e"
     },
     "docs/BOOTSTRAP.md": {
-      "bytes": 30810,
-      "sha256": "a54f596ac233e4d41f8b10bfcc738c410acf6bc31138b62d075b35163672f26e"
+      "bytes": 30809,
+      "sha256": "eb722b2f50e42373f1e968278e5412d4f3092348d137f27d7f534864edaec4f7"
     },
     "docs/BTC_FEE_RESERVE.md": {
       "bytes": 12650,
@@ -15299,12 +15299,12 @@
       "sha256": "1fc0ba74fc92aabd8d75e4d9f487badb9ebcd27645648d4efef450087a1ff8f9"
     },
     "docs/COLD_START.md": {
-      "bytes": 89584,
-      "sha256": "379ab19671d2c55fd9a7c02e953c67d6116eb3b4be3280c6ab519b03598723e8"
+      "bytes": 89586,
+      "sha256": "d5e35356bc77918533ae4e3db718b8f3577b1dc4514980f2237ec2c84d25a38b"
     },
     "docs/CONFEDERATION_DAO_IN_KIND.md": {
-      "bytes": 64725,
-      "sha256": "e480d5e8ce154f79fec057f12763e918a3c7a1a51824d75256c70e54ae903dab"
+      "bytes": 64726,
+      "sha256": "f9c8705218b828e7ab3515fd7bdbd9d6baf1a9c3e2e8e92071d0eed19ed053ab"
     },
     "docs/CONFIGURATION.md": {
       "bytes": 18816,
@@ -15323,20 +15323,20 @@
       "sha256": "a2fb3ce4410da7535de746a8d3cf8b69ef5edc75260f147b8154f100ea384897"
     },
     "docs/CROSS_PLATFORM_QUICKSTART.md": {
-      "bytes": 55490,
-      "sha256": "2f86c08a046047130237cd4a48db1eb0cc81321f1b669d4d214110de69e0b59b"
+      "bytes": 55493,
+      "sha256": "1d65130438143837f170dae7097f8c87daaaddfa0bd70ca0f292690e53a25f16"
     },
     "docs/CUSTODIAN_DAO.md": {
-      "bytes": 24924,
-      "sha256": "e87fd238cd31356f533ac3f632bac9dbe61791e15138759bc61e683e1d846fee"
+      "bytes": 24927,
+      "sha256": "7445471731cd3c9597a6ebc6be24c88243554f68e4a49e499f853210d3c440c2"
     },
     "docs/CUSTODIAN_DAO_REVIEW.md": {
       "bytes": 10940,
       "sha256": "60819bfad928cb0539b8a02d554a7cf5338e376ae2dee0de4b291abd021b71cf"
     },
     "docs/DAO_CLI.md": {
-      "bytes": 32525,
-      "sha256": "edd850be6c879d0b8ffe45da60bd75a9c8184aa1c68e99dbb64855c70efbc526"
+      "bytes": 32526,
+      "sha256": "3a48ee6191e68d1e8132d3d7999ca62f47263efb8530956abc5d596984468183"
     },
     "docs/DEPENDENCY_SECURITY_2026_10_17.md": {
       "bytes": 10766,
@@ -15375,8 +15375,8 @@
       "sha256": "682dee3b38cbe6357236fb352e7250131a7cafbe3c329a5d64f9dfc292cb7728"
     },
     "docs/FEDERATION_CONFEDERATION_SETUP.md": {
-      "bytes": 26012,
-      "sha256": "4e5141083b4240d1225f69be9349422a2e4788ec25ae8673dd9d051129e104aa"
+      "bytes": 26014,
+      "sha256": "9fa59869c2d6366c4fb1da4efa274e70780a6c3b50d0724be193b112898d71b3"
     },
     "docs/FEDERATION_SECURITY_AUDIT.md": {
       "bytes": 10034,
@@ -15387,8 +15387,8 @@
       "sha256": "527839bc4b549ab33e31cfa5531cc99002e8f7834a9fc223a69540160b167a7a"
     },
     "docs/FEE_FLOW.md": {
-      "bytes": 28665,
-      "sha256": "5693d094e0cc13ff892b2f73827dc99d9b9535394b6aea2916b8189807eadb23"
+      "bytes": 28668,
+      "sha256": "340a504b5cd12bd69f87e15665d98024ed650c94be6cf846a0dc8bf35deefbe0"
     },
     "docs/FIRST_DKG_ONCHAIN.md": {
       "bytes": 45320,
@@ -15399,20 +15399,20 @@
       "sha256": "f58a4608e5055010e79fb373067125b14daa632c31d5319b4ffda9e620bca13e"
     },
     "docs/FROST_ZK_LIFECYCLE.md": {
-      "bytes": 35511,
-      "sha256": "f899ff3591b16ffade7f09cbb174b2bbb37593cd44e61ef6209abda5ad53ab82"
+      "bytes": 35512,
+      "sha256": "c3f5ac508e6cec5866ad9b0b7a4a9ae88f7cd61a78c1f9c6875bd3d9afbe3506"
     },
     "docs/LAUNCH_CONFIGURATOR.md": {
-      "bytes": 34336,
-      "sha256": "0b77e8716ea736210c6e7a07ca19dd655e38ef69c999a36d7cac534268e0499a"
+      "bytes": 34341,
+      "sha256": "c371a873e0488626566ffb2e23b2248075b9ea7d8db0d7f824773befa6090f0e"
     },
     "docs/LAUNCH_MATHEMATICS.md": {
-      "bytes": 33067,
-      "sha256": "5e9f11a95492375805fd310cd8628ba045c5d4e6ad8fc59240c737cbe8479922"
+      "bytes": 33075,
+      "sha256": "8eefbd489e47b489e6d2dec97933acd48ab9e571c0edeb0fa5003b199a68ae78"
     },
     "docs/LAUNCH_READINESS.md": {
-      "bytes": 45635,
-      "sha256": "b8c82d7406984c593bf8cd35c5ef8e300cc37ed3e653a73440510cfe60d96690"
+      "bytes": 45640,
+      "sha256": "9a317e672751dc3b0e652bfa65fe15e73579250bee88eba120d8c1cf50295a5b"
     },
     "docs/MAINNET_RELAY.md": {
       "bytes": 17027,
@@ -15451,8 +15451,8 @@
       "sha256": "e92c9255d06043cb174e809e05c9cb23c43ee1b37f1117f37c1cbceddcfeb055"
     },
     "docs/README.md": {
-      "bytes": 25621,
-      "sha256": "62a6a4bd5cdb3b00bf89a138c87eb1ab5db7918041533816669bc236146a5f75"
+      "bytes": 25622,
+      "sha256": "d53771676adf480deb1e6dc07163ac28d7b3f1253e41927df2c0a7c6f2e37b47"
     },
     "docs/RECOVERY.md": {
       "bytes": 45002,
@@ -15491,32 +15491,32 @@
       "sha256": "667206e35577c2bf2e12270c39af5bfeb9ea4961a90418b69228963cf345eff9"
     },
     "docs/SYSTEM_TEST_MODES.md": {
-      "bytes": 26633,
-      "sha256": "497db886e61ad96705880f102b7837626c211f5762a90377209e78f3e8b6fb9e"
+      "bytes": 26640,
+      "sha256": "0bd63f312fbded7a31a15a58351786c1a4aae7759656222b1355d8d0f7c364a5"
     },
     "docs/TOKENS.md": {
-      "bytes": 31395,
-      "sha256": "b623486152f29c22d36625c03dbb8d139f7257c21590b6a3b4db78bc3902e865"
+      "bytes": 31404,
+      "sha256": "c0f76cafa41134a26940bb791f363cc14a1674fcea93fef1bebde27cec9eedb6"
     },
     "docs/TZ_AUDIT_2026_10_17.md": {
       "bytes": 19431,
       "sha256": "55c81d30babc2230fcb7f005d26a3aede555caa02ea84291441da94e5ff02303"
     },
     "docs/ULR_BOOTSTRAP.md": {
-      "bytes": 36187,
-      "sha256": "692d46dcafb2b24fb581343dfdcca92abb17ed544a0cf16d311bd80e8357e49f"
+      "bytes": 36202,
+      "sha256": "1c961f5ea3879a5942775cf54952bddc55fe20854ceaa2c66be05b3c8cb52fe0"
     },
     "docs/ULR_CANDIDATES_AND_VOTING.md": {
-      "bytes": 21277,
-      "sha256": "04d651d7ba4b910f5083484e2d44c7c353c83f5efe346a8f94b0e4bb03270a33"
+      "bytes": 21294,
+      "sha256": "e92c9f005d227fcd0de02b49f26ceeeed0d00af7c4a6b4c55c789c872fb0969b"
     },
     "docs/ULR_STAKING.md": {
-      "bytes": 18192,
-      "sha256": "e8b754b741edd0ab43c94f8d82e65fe7a88470ca4ba7f3e64e0ab7065385c81a"
+      "bytes": 18205,
+      "sha256": "606086da06225691af80ca75b6ccb4eade9df01545b0af178beed10baea26399"
     },
     "docs/ULR_TREASURIES.md": {
-      "bytes": 44574,
-      "sha256": "11d9b01d40eaeea460a530458a72c59a3fadec4c3cf002be4ef788c58f18aafd"
+      "bytes": 44583,
+      "sha256": "d4c3de392d29d2382f8079de655b6a62a808ad456e09529bfad1382d2d8c61eb"
     },
     "docs/UPGRADE_REVIEW_2026_10_18.md": {
       "bytes": 24341,
@@ -15579,8 +15579,8 @@
       "sha256": "726b3cc06170a3867693ed58fa1c5622225446c48097999fb1f2a35e06041cce"
     },
     "docs/ZK_TESTNET4_SEPOLIA.md": {
-      "bytes": 24160,
-      "sha256": "c30a6930087d0ec25bdf315862968597f1d9d877d430fff48786c2e040c8ef38"
+      "bytes": 24161,
+      "sha256": "f900c29f61dd73ae3167e030a8002b54b6f04399495629badfea3d1c4070c734"
     },
     "docs/audit/SatoshiFi_security_audit_2026-11-23.md": {
       "bytes": 109496,
@@ -17411,8 +17411,8 @@
       "sha256": "5c5dd88b933bbd8ca8c258cb199c16979006ace4c768e6bed1afddce3c24b33d"
     },
     "signer-agent/README.md": {
-      "bytes": 20714,
-      "sha256": "209c8569f3f908add628294c124135991ca7b5fcf65b57a007d187d3307bff77"
+      "bytes": 20713,
+      "sha256": "78fe9f873df86c3ed07e737d718d186bac96e65533e60cff78285d282325b553"
     },
     "signer-agent/contracts/BitcoinAddressMessageBoard.json": {
       "bytes": 10270,
@@ -17963,8 +17963,8 @@
       "sha256": "d7c73122a1fa1d86d816447df439b29486f80b4c884f56616b0c14a7302cf81d"
     },
     "signer-agent/signer_agent/bootstrap_distribution.py": {
-      "bytes": 4797,
-      "sha256": "5f6dd204f88ecb2d00f90f448d9eead869c97a207f0b0a0c2730536c64f58c9d"
+      "bytes": 4796,
+      "sha256": "65273797e18782d3ca1c9a0a08fe695ad9f01f62348a09e790dd2dbd0e42e572"
     },
     "signer-agent/signer_agent/bootstrap_formation.py": {
       "bytes": 2736,
@@ -18019,8 +18019,8 @@
       "sha256": "e79d2ef11f56a3b0fe00e91c6ead118c2cd6f780b903c859c8b39bffc495de1a"
     },
     "signer-agent/signer_agent/bootstrap_ulr.py": {
-      "bytes": 20388,
-      "sha256": "92e832b4cd36fc2fec5470effcc037011eca69fc23ab0c469f68883ff906de6e"
+      "bytes": 20390,
+      "sha256": "0f6700672df1b495da414ef307cc671d9d0158ba20f53551d38821bc94c88eaa"
     },
     "signer-agent/signer_agent/bootstrap_withdrawal_fee.py": {
       "bytes": 14202,
@@ -18107,8 +18107,8 @@
       "sha256": "868e8318649feda2b5e7b7a425fda371a86ff71d7c6690671aaee7aa23b209dc"
     },
     "signer-agent/signer_agent/dao_client.py": {
-      "bytes": 22692,
-      "sha256": "d77a81a1ce9c8e2f52c6898c224522a044dd1b0390d8258d3fb15808ba8176b1"
+      "bytes": 22695,
+      "sha256": "2ad4aeb3a1fd6ffc60bb91304aa08b24b190bfa9bc560f88ca687a670fbda86e"
     },
     "signer-agent/signer_agent/dao_report.py": {
       "bytes": 4919,
@@ -18231,12 +18231,12 @@
       "sha256": "3827e01f7864ddf3d0e28674f710eaa2ac824733fcb1eaae1906293649bbf615"
     },
     "signer-agent/signer_agent/launch_configurator.py": {
-      "bytes": 23004,
-      "sha256": "a32fbc834a8bca434511a26e8a92d1590d4406653b3f5a25cde90f41ba502711"
+      "bytes": 23007,
+      "sha256": "0df79a956e118b1f53d3270a8aaf48b9f1f54c40b227a0dd0c20bde884cc3f70"
     },
     "signer-agent/signer_agent/launch_economics.py": {
-      "bytes": 2797,
-      "sha256": "4443a941a30749eddcce64377e54a0d6b65fdd7896cbc22a1613aa2903a693ac"
+      "bytes": 2805,
+      "sha256": "7a929339c09029765ae0d264bfea04be83a00b66945734fd22f82eea54587965"
     },
     "signer-agent/signer_agent/launch_rpc.py": {
       "bytes": 14376,
@@ -18367,8 +18367,8 @@
       "sha256": "27b5c1a4c45dc3d3b2417cb6ed2c6c9d123ce41a6cb104beb0c340f021de66a0"
     },
     "signer-agent/signer_agent/ulr_treasury.py": {
-      "bytes": 37310,
-      "sha256": "d9e79848863351aa30c8f982f4b0d7d10cc404af8196f49259962973f816beef"
+      "bytes": 37316,
+      "sha256": "71a702ca73493ad4612a8e9b568f3f08e79d840fde33f0f6c7f7a575b3c79d75"
     },
     "signer-agent/signer_agent/ulr_treasury_cli.py": {
       "bytes": 23396,
@@ -18659,8 +18659,8 @@
       "sha256": "e5e4dc67c4a250a18bb1415a9429e77205591d357b3a64113ba5b5ea445f3042"
     },
     "signer-agent/tests/test_bootstrap_ulr.py": {
-      "bytes": 21324,
-      "sha256": "fadf9e96eb09f52912038a409eaa15f00fc2a0d02a0d7dc6cd52200dde300d21"
+      "bytes": 21330,
+      "sha256": "2b66a6060f65f2e148b5d550ca88efad2c33a2732cbad1c9822bc487f94ac483"
     },
     "signer-agent/tests/test_btc_fee_reserve.py": {
       "bytes": 26411,
@@ -19015,8 +19015,8 @@
       "sha256": "b7715e2d99dfbe61f59227df2cb10292c9944d82639b915d18dca687ce288e88"
     },
     "signer-agent/tests/test_ulr_treasury.py": {
-      "bytes": 54186,
-      "sha256": "24789134710aca7e7eb23738a5ec5b680bb3a1e968305991597a2a41692c1e3a"
+      "bytes": 54189,
+      "sha256": "c35c3a16c961b5492d73f77c30876db1c39ddf2ca6736983cbceb1f98e1a4554"
     },
     "signer-agent/tests/test_unminted_deposit_protection.py": {
       "bytes": 2333,
@@ -19675,8 +19675,8 @@
       "sha256": "c473163e5c6205401abedcb48f35483d7c3dcb3e624f6309da7113c2e4577629"
     },
     "web3/contracts/src/federation/ConfederationDAOStake.sol": {
-      "bytes": 8807,
-      "sha256": "848e7d32a56bd775e4fdc197338ab723dfce7fbcb0f6cf80ff91a37f192e7aa7"
+      "bytes": 8810,
+      "sha256": "84e01b3b90bfc782910527a1864ecfe4ea70e1c644b5f15dd64ec70f3fbf67e4"
     },
     "web3/contracts/src/federation/ConfederationDeployer.sol": {
       "bytes": 4797,
@@ -19771,8 +19771,8 @@
       "sha256": "4cb816c6714644675e25365a6617d7e22f09662aecd783360d1adad4ce2f6ba9"
     },
     "web3/contracts/src/federation/CustodianValidator.sol": {
-      "bytes": 15097,
-      "sha256": "d19461f9b865b151e38c3a92292d560391d8d36c0aea72bd8069df202e1f720f"
+      "bytes": 15100,
+      "sha256": "0d21be146d08f3d9bc45d44f68d6071eaa4d92500d5942f07001b6afc8144a9d"
     },
     "web3/contracts/src/federation/DKGAuthorization.sol": {
       "bytes": 1537,
@@ -20015,12 +20015,12 @@
       "sha256": "addf8fceccde12eba6450fc466e6f803084152678ddc6d2ba083f0713a804fd9"
     },
     "web3/contracts/src/staking/ULRCustodianSnapshots.sol": {
-      "bytes": 11682,
-      "sha256": "f6f735aeb9e68693f29db5c739636effa5a5c08fbbeb51b079d9bb6884a04b24"
+      "bytes": 11700,
+      "sha256": "8fc821bd1fd9995e1a019431d1ab0bd715560d3004e6071aff1c4b18d57c0395"
     },
     "web3/contracts/src/staking/ULRStaking.sol": {
-      "bytes": 14697,
-      "sha256": "3a63c80dcb19f1f3551d48a5c3dadcb1edadf1c55330b8dcea6a9fbf9a493d7f"
+      "bytes": 14703,
+      "sha256": "031abdb96e29d66c6b2d064b5e2fea4a41b90fe16c22fc2ecfd693e4c5d5e75a"
     },
     "web3/contracts/src/staking/ULRStartupRewards.sol": {
       "bytes": 4603,
@@ -20035,8 +20035,8 @@
       "sha256": "e8c382519396ced0946eed816223e6c497b350daa558c8285afdd1dd2f6a5ac7"
     },
     "web3/contracts/src/tokens/CustodianDAOToken.sol": {
-      "bytes": 601,
-      "sha256": "1918bd1167fda4a26ca9d76f3868482be7282085d71577ff2f4427e47e1bd8c4"
+      "bytes": 604,
+      "sha256": "3d96bb78e50ef9de97b4b409372118db344c5ab10b3ff850ae1ebdb2187403a0"
     },
     "web3/contracts/src/tokens/FederationNFTModifier.sol": {
       "bytes": 8163,
@@ -29099,8 +29099,8 @@
       "sha256": "469b2e73fa0f1c4c0b18bb922741c5c5490b25d19d7b135933438f5608f9952d"
     },
     "web3/script/DeployULRStaking.s.sol": {
-      "bytes": 1625,
-      "sha256": "370a00226079af839358e37a993e8db8753ba9dcf8a6b69a67097147d51e4bac"
+      "bytes": 1631,
+      "sha256": "99edfe79cb3081de1745ac8d4aedb9f5c0b9d880d12123b46ad1b2ed3854f139"
     },
     "web3/script/DeployULRTreasury.s.sol": {
       "bytes": 3374,
@@ -29239,8 +29239,8 @@
       "sha256": "16cead73a764df2b5e2ce4544938aa1a62758fa81f3722011f00cd0b219f0029"
     },
     "web3/test/CustodianDAO.t.sol": {
-      "bytes": 82995,
-      "sha256": "474e5ddb5f6228ba01f6e721c070ffa01dd850f4374a5cc1531391f2b5040b07"
+      "bytes": 82998,
+      "sha256": "65d73112b6896960f7283bdb59477f3ec0b7db06813a08d7eb41723c3e36a976"
     },
     "web3/test/CustodianMonetaryEpoch.t.sol": {
       "bytes": 7813,
@@ -29391,8 +29391,8 @@
       "sha256": "d691f6c0d2dc77619bd71996bae76107e77b98a5c13214b367496076be85e658"
     },
     "web3/test/SecurityLogicReview20261103.t.sol": {
-      "bytes": 3944,
-      "sha256": "15120b9bde1a6c2c39f8cc24fee9873290a54dee70331910a04ca25af5206f8f"
+      "bytes": 3950,
+      "sha256": "88e2cd9507394b57ae67413eefc23c8a97326ba0093fa19062611d44b97b5a91"
     },
     "web3/test/SecurityReviewFactoryDeployment.t.sol": {
       "bytes": 7868,
@@ -29431,20 +29431,20 @@
       "sha256": "14b973558d0ec79daf46c3ad5aaa84a6eefe44a87dc215574d2dafcf508a9356"
     },
     "web3/test/ULRCandidates.t.sol": {
-      "bytes": 15048,
-      "sha256": "b57487c873a82eb31ae11eb6369f739bbf44f7e498921e90cac05c00eceb45ca"
+      "bytes": 15051,
+      "sha256": "eb08d62bda1e49433a930f5b3aaf238365303103e49209fe60897c3255da3b65"
     },
     "web3/test/ULRLaunchEconomics.t.sol": {
       "bytes": 4494,
       "sha256": "029ac3e673ccdb2f284a1e79fc4226848b65174610cc68d01552404798bc06d0"
     },
     "web3/test/ULRStaking.t.sol": {
-      "bytes": 16245,
-      "sha256": "bccb3aa16fc7c714b3f367e177f0c7c8bf6db3416be20a7ab71616f7aa2b8eb1"
+      "bytes": 16266,
+      "sha256": "419c572c9013e4790a8ff032952fe4a5e721d391fe9fb3abc3c6c98886b7f15e"
     },
     "web3/test/ULRTreasury.t.sol": {
-      "bytes": 39124,
-      "sha256": "58c7a71351063680dc26d635197df8677a4f14bf9786c2517a809cd2157ec00a"
+      "bytes": 39147,
+      "sha256": "f27ddaab8ce9f289f219adb41d0dc9a61061999b7431b1c7b2e484c33b842703"
     },
     "web3/test/UnitEscrowFixture.sol": {
       "bytes": 1632,
@@ -29624,7 +29624,7 @@
   "proof_generation": "EACH_PARTICIPANT_LOCAL",
   "qualified": false,
   "schema": "satoshifi.participant-distribution.v1",
-  "source_revision": "e8001f8d86981f16aa1a4209fdda535a76a6aaa3",
+  "source_revision": "7b499e7b205949d7008b4c6df97eb1f4cb923e9e",
   "static_guest": "Pinned program code, not a transition receipt",
   "worktree_snapshot": true
 }

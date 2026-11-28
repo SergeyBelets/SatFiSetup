@@ -17,7 +17,7 @@
 прежний профиль. [Bootstrap и эксплуатация V3](CONFEDERATION_DAO_IN_KIND.md).
 
 The signed [ULR bootstrap profile](ULR_BOOTSTRAP.md) replaces the legacy per-confederation
-CGOV economic graph with one fixed 10m governance-token issue, common staking/snapshots,
+CGOV economic graph with one fixed 1b governance-token issue, common staking/snapshots,
 confederation treasuries, candidacy and delegated voting. Pass `setup invite --ulr-policy FILE`;
 choose create/reuse and relay/ZK before enrollment. For the complete Bitcoin and
 ULR graph use `system-profile` and `setup invite --system-policy FILE`: canonical

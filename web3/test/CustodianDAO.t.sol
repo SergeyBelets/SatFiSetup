@@ -189,7 +189,7 @@ contract CustodianDAOTest is Test {
     }
 
     function test_FixedSupplyAndMetadata() public view {
-        assertEq(token.totalSupply(), 10_000_000 ether);
+        assertEq(token.totalSupply(), 1_000_000_000 ether);
         assertEq(token.balanceOf(address(this)), token.totalSupply());
         assertEq(token.name(), "Custodian Governance");
         assertEq(token.symbol(), "CGOV");

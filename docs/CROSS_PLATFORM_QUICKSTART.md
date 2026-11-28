@@ -338,7 +338,7 @@ python ops/bootstrap_host.py check --role signer --state-dir "$LOCAL"
 | Полный упорядоченный roster, threshold, min custodians | Core RPC endpoint и cookie |
 | ULR create/reuse, единственный USD-токен, его runtime hash/decimals | encrypted states, password, nonce/spent journals |
 | Wrap/unwrap fees, минимумы 294/330, converter quote/funding, fee caps | Каталоги keeper/worker и локальные лимиты расходов |
-| Начальный получатель 10m ULR, treasury address и deployment ID | FROST signing nonce и транспортные секреты |
+| Начальный получатель 1b ULR, treasury address и deployment ID | FROST signing nonce и транспортные секреты |
 
 Пример ниже: три разных адреса, threshold 3, два первоначальных кастодиана.
 Alice — оператор и первый участник, Bob/Carol — первоначальные кастодианы.
@@ -578,7 +578,7 @@ relay своим keeper по [сетевой инструкции](NETWORKS_AND_
 
 ### Рассылка ULR после выпуска
 
-При `PAUSED_FOR_ULR_DISTRIBUTION` токен уже существует, все 10 млн получил один
+При `PAUSED_FOR_ULR_DISTRIBUTION` токен уже существует, все 1 млрд получил один
 адрес из приглашения, но ULR-казначейство ещё не активировано. Получатель выпуска
 вручную рассылает согласованные суммы через свой ERC-20 кошелёк; адрес токена —
 `distribution.token`, decimals — 18. Ключ получателя никому не передаётся.
@@ -597,7 +597,7 @@ frost-signer bootstrap resume --deployment "$DEPLOYMENT_ID" --state "$LOCAL/boot
 Обычный resume, verify или перезапуск паузу не снимают. Старый fingerprint,
 чужой identity и преждевременное подтверждение отклоняются; pending-переводы
 оставляют паузу. Рассылка не автоматическая, суммы не назначаются программой.
-Для кандидата нужен wallet + own stake от H из launch config (default 200 000 ULR); это не обязательный минимум
+Для кандидата нужен wallet + own stake от H из launch config (default 10 000 000 ULR); это не обязательный минимум
 всех действующих кастодианов. В `reuse` остановка использует существующий токен.
 Подробности и сроки — [ULR-пауза](ULR_BOOTSTRAP.md#пауза-для-ручной-рассылки-ulr-после-выпуска).
 

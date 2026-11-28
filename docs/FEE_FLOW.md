@@ -154,7 +154,7 @@ scenario has not been executed; see the [current review](UPGRADE_REVIEW_2026_10_
 
 ## Legacy DAO settlement and explicit financial policy
 
-The DAO keeps its existing 10,000,000-token fixed supply, 120 ppm/day starting
+The DAO keeps its existing 1,000,000,000-token fixed supply, 120 ppm/day starting
 rate, ceil(2N/3) snapshot voting, future-day reserve decisions, full-day stake
 eligibility, ordered funded settlement and non-debt deficit accounting. Historical
 TWAP still requires a complete validated round sequence. Day settlement consumes

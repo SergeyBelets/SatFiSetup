@@ -40,7 +40,7 @@ def snapshot(bootstrap,step):
     for member in addresses:
         wallet=read(token,block.number,'balanceOf',member);stake=read(staking,block.number,'stakedBalance',member)
         confirmed.append(dict(address=member,wallet_ulr_wei=str(wallet),own_stake_ulr_wei=str(stake),
-            total_ulr_wei=str(wallet+stake),at_least_candidate_threshold=wallet+stake>=threshold,at_least_200k_ulr=wallet+stake>=MIN_ULR))
+            total_ulr_wei=str(wallet+stake),at_least_candidate_threshold=wallet+stake>=threshold,at_least_10m_ulr=wallet+stake>=MIN_ULR))
         pending.append(dict(address=member,wallet_ulr_wei=str(read(token,'pending','balanceOf',member)),
             own_stake_ulr_wei=str(read(staking,'pending','stakedBalance',member))))
     state=dict(chain_id=str(w3.eth.chain_id),token=token.address,staking=staking.address,

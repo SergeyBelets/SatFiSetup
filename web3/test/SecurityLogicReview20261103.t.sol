@@ -19,7 +19,7 @@ contract SecurityLogicReview20261103Test is Test {
         CustodianValidator validator=new CustodianValidator(members,1,address(auth));
         ULRTreasuryFactoryFixture factory=new ULRTreasuryFactoryFixture();factory.configure("review",address(auth),address(validator));
         CustodianDAOToken ulr=new CustodianDAOToken("ULR","ULR",address(this));
-        ULRTreasuryUSD usd=new ULRTreasuryUSD(6);ULRStaking staking=new ULRStaking(address(ulr),address(usd), 200_000 ether, 1);
+        ULRTreasuryUSD usd=new ULRTreasuryUSD(6);ULRStaking staking=new ULRStaking(address(ulr),address(usd), 20_000_000 ether, 1);
         ULRCustodianSnapshots snapshots=new ULRCustodianSnapshots(address(staking),address(auth));
         ULRConfederationTreasury treasury=new ULRConfederationTreasury(address(factory),"review",address(snapshots), 1000 * 10**6, 9000);
         bytes32 op=snapshots.getEnrollTreasuryOperationHash(address(factory),"review",address(treasury));
@@ -32,7 +32,7 @@ contract SecurityLogicReview20261103Test is Test {
         ulr.approve(address(staking),100 ether);staking.stake(100 ether);
         vm.warp(102 days);
         ULRCustodianSnapshots.Report memory report=ULRCustodianSnapshots.Report(101,1,keccak256("anchor"),keccak256("evidence"));
-        uint256[] memory weights=new uint256[](1);weights[0]=10_000_000 ether;
+        uint256[] memory weights=new uint256[](1);weights[0]=1_000_000_000 ether;
         ULRCustodianSnapshots.Allocation[] memory allocation=new ULRCustodianSnapshots.Allocation[](1);
         allocation[0]=ULRCustodianSnapshots.Allocation(treasury.scope(),abi.encodePacked(uint16(0)),keccak256("roster"));
         op=snapshots.getPublishDayOperationHash(report,members,weights,allocation);

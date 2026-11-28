@@ -149,7 +149,7 @@ Bitcoin endpoint Infura предоставляет чтение и не подх
 | EVM | Ethereum mainnet `1`, Sepolia `11155111`, local `31337` |
 | Bitcoin relay | mainnet, testnet4, regtest |
 | Bitcoin ZK | mainnet или testnet4, отдельные pinned guests; regtest запрещён |
-| Общие governance/staking/snapshots | `create` — один выпуск 10 млн; `reuse` — уже проверенные общие адреса |
+| Общие governance/staking/snapshots | `create` — один выпуск 1 млрд; `reuse` — уже проверенные общие адреса |
 
 На local/Sepolia с regtest оставьте `reward_token` пустым. `Create` развернёт
 TUSD и выпустит бюджет конвертера и включённого APY. В `reuse` оператор
@@ -269,7 +269,7 @@ Testnet4 сохраняет maturity; local/regtest ускоряет блоки,
 `token_metadata` задаёт name/symbol четырёх выпускаемых ERC20:
 `governance`, `mining`, `federation_share`, `confederation_share`.
 Названия native BTC/ETH и уже существующего USD-стейблкоина остаются свойствами
-выбранных активов. Governance имеет 18 decimals и единый выпуск 10 млн.
+выбранных активов. Governance имеет 18 decimals и единый выпуск 1 млрд.
 
 Порог/взнос задаются строками в целых governance-токенах с дробной частью до
 18 знаков, USD-цены/бюджеты — строками USD с точностью выбранного stablecoin.
@@ -318,7 +318,7 @@ DKG автоматически. Действующие кастодианы ни
 историческим snapshots wallet + own stake. Неиспользованный баланс остаётся в
 казне. Wrap/unwrap fees задаются отдельно как `wrap_fee_bps` / `unwrap_fee_bps`;
 legacy splits остаются нулевыми, весь реализованный доход сначала поступает в казну.
-По умолчанию сохранены порог 200 000, минимальный взнос 1 wei, резерв $1000,
+По умолчанию сохранены порог 10 000 000, минимальный взнос 1 wei, резерв $1000,
 доля выплат 90%, стартовый APY отключён.
 
 ## Дополнительный стартовый APY

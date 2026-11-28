@@ -51,7 +51,7 @@ contract ULRStakingTest is Test {
         vm.warp(100 days + 12 hours);
         ulr = new CustodianDAOToken("ULR", "ULR", address(this));
         usd = new ULRRewardTestToken();
-        staking = new ULRStaking(address(ulr), address(usd), 200_000 ether, 1);
+        staking = new ULRStaking(address(ulr), address(usd), 20_000_000 ether, 1);
         ulr.transfer(alice, 1_000 ether);
         ulr.transfer(bob, 1_000 ether);
         vm.prank(alice);
@@ -68,17 +68,17 @@ contract ULRStakingTest is Test {
 
     function test_RequiresDistinctContractTokens() public {
         vm.expectRevert(ULRStaking.InvalidAddress.selector);
-        new ULRStaking(address(0), address(usd), 200_000 ether, 1);
+        new ULRStaking(address(0), address(usd), 20_000_000 ether, 1);
         vm.expectRevert(ULRStaking.InvalidAddress.selector);
-        new ULRStaking(address(ulr), alice, 200_000 ether, 1);
+        new ULRStaking(address(ulr), alice, 20_000_000 ether, 1);
         vm.expectRevert(ULRStaking.InvalidAddress.selector);
-        new ULRStaking(address(ulr), address(ulr), 200_000 ether, 1);
+        new ULRStaking(address(ulr), address(ulr), 20_000_000 ether, 1);
     }
 
     function test_FixedSupplyULRIsReusedWithoutNewIssuance() public view {
         assertEq(address(staking.stakeToken()), address(ulr));
         assertEq(address(staking.rewardToken()), address(usd));
-        assertEq(ulr.totalSupply(), 10_000_000 ether);
+        assertEq(ulr.totalSupply(), 1_000_000_000 ether);
         assertEq(staking.firstEligibleDay(), day);
     }
 
@@ -231,7 +231,7 @@ contract ULRStakingTest is Test {
 
     function test_DeploymentAtMidnightAllowsFirstDay() public {
         vm.warp(day * 1 days);
-        ULRStaking midnightStaking = new ULRStaking(address(ulr), address(usd), 200_000 ether, 1);
+        ULRStaking midnightStaking = new ULRStaking(address(ulr), address(usd), 20_000_000 ether, 1);
         assertEq(midnightStaking.firstEligibleDay(), day);
         ulr.approve(address(midnightStaking), 1 ether);
         midnightStaking.stake(1 ether);
@@ -366,7 +366,7 @@ contract ULRStakingTest is Test {
     }
 
     function test_TaxedStakeCannotCreateUnbackedPrincipal() public {
-        ULRStaking taxedStaking = new ULRStaking(address(usd), address(ulr), 200_000 ether, 1);
+        ULRStaking taxedStaking = new ULRStaking(address(usd), address(ulr), 20_000_000 ether, 1);
         usd.setTax(true);
         vm.startPrank(sourceA);
         usd.approve(address(taxedStaking), 10e6);
