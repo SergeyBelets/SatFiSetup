@@ -299,8 +299,12 @@ print("\n   Приглашение найдено")
 print("   deployment ID:   ", i.get("deployment_id"))
 print("   участники:       ", len(parts))
 for n, p in enumerate(parts, 1): print("      %d. %s%s" % (n, p, "   ← это вы" if p.lower() == sys.argv[2].lower() else ""))
-for k in ("threshold", "min_custodians", "deadline", "chain_id", "evm_confirmations"):
+for k in ("threshold", "min_custodians", "chain_id", "evm_confirmations"):
     if k in i: print("   %-17s %s" % (k + ":", i[k]))
+if "approval_deadline" in i:
+    import datetime
+    when = datetime.datetime.fromtimestamp(int(i["approval_deadline"]), datetime.timezone.utc)
+    print("   вступить до:      %s UTC" % when.strftime("%Y-%m-%d %H:%M"))
 if "deployment_fee" in i: print("   deployment_fee:   ", i["deployment_fee"])
 print("\n   КОД ПРИГЛАШЕНИЯ (fingerprint):", d["fingerprint"])
 if sys.argv[2].lower() not in [p.lower() for p in parts]:
