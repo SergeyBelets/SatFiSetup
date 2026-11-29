@@ -3,7 +3,7 @@
 """Client for the SatoshiFi monitoring API (wrapper spec 5.2-5.3).
 
 Participants:  bind (work address -> personal wallet), report (heartbeat loop), event.
-Operator:      op-deployment, op-event, op-state, op-status.
+Operator:      op-deployment, op-allowlist, op-event, op-state, op-status.
 
 Signs requests with the key in an SDK identity file (JSON with "private_key").
 Needs only eth-account, which the SDK already installs.
@@ -194,6 +194,16 @@ def cmd_op_deployment(args):
     print(json.dumps(signed_call(config, account, "PUT", "/v1/operator/deployments/" + config["deployment"], payload)))
 
 
+def cmd_op_allowlist(args):
+    """Replace the deployment allowlist with the full list in the file (add = list with, remove = list without)."""
+    config = load_config(args.config)
+    account = load_account(config["identity_file"])
+    with open(args.entries, encoding="utf-8") as stream:
+        entries = json.load(stream)
+    payload = {"deployment": config["deployment"], "entries": entries}
+    print(json.dumps(signed_call(config, account, "PUT", "/v1/operator/allowlist", payload)))
+
+
 def cmd_op_event(args):
     config = load_config(args.config)
     account = load_account(config["identity_file"])
@@ -250,6 +260,12 @@ def main():
     p.add_argument("--chat-id", type=int)
     p.add_argument("--members", required=True, help='JSON file: [{"work_address": "0x..", "label": ".."}]')
     p.set_defaults(func=cmd_op_deployment)
+
+    p = sub.add_parser("op-allowlist", help="replace the allowlist of personal addresses (operator)")
+    p.add_argument("--config", required=True)
+    p.add_argument("--entries", required=True,
+                   help='JSON file with the FULL list: [{"personal_address": "0x..", "label": ".."}]')
+    p.set_defaults(func=cmd_op_allowlist)
 
     p = sub.add_parser("op-state", help="send a ceremony state snapshot (operator)")
     p.add_argument("--config", required=True)
