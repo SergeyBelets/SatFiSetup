@@ -37,6 +37,8 @@ ask() {
   done
 }
 cfg() { python3 -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$SDK/tools/satoshifi-start.json" "$1"; }
+# Background process that outlives the terminal; macOS has no setsid.
+detach() { if command -v setsid >/dev/null 2>&1; then setsid nohup "$@"; else nohup "$@"; fi; }
 
 OS="$(uname -s)"; ARCH="$(uname -m)"
 IS_WSL=0; grep -qi microsoft /proc/version 2>/dev/null && IS_WSL=1
@@ -195,7 +197,7 @@ RPC="$(cat "$RPCF")"
 COOKIE="$H/btc-rpc.cookie"; PORT="$(cfg bitcoin_shim_port)"
 start_shim() {
   if ! pgrep -f "btc_rpc_shim.py --upstream" >/dev/null; then
-    (setsid nohup "$PY" "$SDK/tools/btc_rpc_shim.py" --upstream "$(cfg bitcoin_upstream)" --port "$PORT" >> "$H/btc_rpc_shim.log" 2>&1 &)
+    (detach "$PY" "$SDK/tools/btc_rpc_shim.py" --upstream "$(cfg bitcoin_upstream)" --port "$PORT" >> "$H/btc_rpc_shim.log" 2>&1 &)
     sleep 2
   fi
 }
@@ -232,7 +234,7 @@ PY
   mark monitor
 fi
 if ! pgrep -f "satoshifi_api.py report" >/dev/null; then
-  (setsid nohup "$PY" "$SDK/tools/satoshifi_api.py" report --config "$H/report.json" >> "$H/report.log" 2>&1 &)
+  (detach "$PY" "$SDK/tools/satoshifi_api.py" report --config "$H/report.json" >> "$H/report.log" 2>&1 &)
 fi
 
 # ---------------------------------------------------------------- 9b. binding
@@ -326,7 +328,7 @@ say "12. Церемония создания ключей"
 if pgrep -f "flow dkg --board $BOARD" >/dev/null; then
   ok "Церемония уже идёт (лог: $H/dkg.log)"
 else
-  (setsid nohup "$FS" flow dkg --board "$BOARD" --rpc "$RPC" --identity-file "$ID" --directory "$PDIR" \
+  (detach "$FS" flow dkg --board "$BOARD" --rpc "$RPC" --identity-file "$ID" --directory "$PDIR" \
      --bitcoin-rpc "http://127.0.0.1:$PORT" --bitcoin-cookie "$COOKIE" --interval 15 --timeout 604800 \
      >> "$H/dkg.log" 2>&1 &)
   ok "Церемония запущена в фоне (лог: $H/dkg.log)"
