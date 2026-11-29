@@ -10,7 +10,7 @@
   "max_fee_per_gas_wei": "1000000000",
   "max_priority_fee_per_gas_wei": "10000000",
   "max_tx_gas": "16777216",
-  "min_balance_wei": "100000000000000000",
+  "min_balance_wei": "35000000000000000",
   "low_balance_wei": "10000000000000000",
   "rust_toolchain": "1.89.0",
   "foundry_version": "1.8.5",
