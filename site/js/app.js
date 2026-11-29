@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* BTCyield — shared UI and wallet (window.App). Injected EIP-1193 wallets only; no browser storage. */
+/* BTCyield — shared UI and wallet (window.App). Injected EIP-1193 wallets (EIP-6963 discovery); no browser storage. */
 (function () {
   'use strict';
 
@@ -47,6 +47,45 @@
   const modalClose = document.getElementById('wallet-modal-close');
   const listeners = [];
   let account = null;
+  let wallet = null;            /* EIP-1193 provider of the wallet the user picked */
+  const announced = new Map();  /* EIP-6963 rdns -> provider */
+
+  window.addEventListener('eip6963:announceProvider', (event) => {
+    const detail = event.detail;
+    if (detail && detail.info && detail.provider) announced.set(detail.info.rdns, detail.provider);
+  });
+  window.dispatchEvent(new Event('eip6963:requestProvider'));
+
+  function walletConfig(key) {
+    const w = window.CONFIG.wallets[key];
+    if (!w) throw new Error('Unknown wallet: ' + key);
+    return w;
+  }
+
+  /* The provider of this wallet, or null when it is not installed in this browser. */
+  function findProvider(key) {
+    const w = walletConfig(key);
+    if (announced.has(w.rdns)) return announced.get(w.rdns);
+    const injected = window.ethereum;
+    if (injected && injected[w.flag] === true && !w.notFlags.some((f) => injected[f] === true)) return injected;
+    return null;
+  }
+
+  function onAccounts(accounts) { setAccount(accounts.length ? accounts[0] : null); }
+  function onChain() { window.location.reload(); }
+
+  function useWallet(provider) {
+    if (wallet === provider) return;
+    if (wallet && wallet.removeListener) {
+      wallet.removeListener('accountsChanged', onAccounts);
+      wallet.removeListener('chainChanged', onChain);
+    }
+    wallet = provider;
+    if (wallet && wallet.on) {
+      wallet.on('accountsChanged', onAccounts);
+      wallet.on('chainChanged', onChain);
+    }
+  }
 
   const truncate = (addr) => addr.slice(0, 6) + '…' + addr.slice(-4);
 
@@ -63,7 +102,7 @@
   }
 
   function openModal() {
-    if (account) { setAccount(null); return; }
+    if (account) { setAccount(null); useWallet(null); return; }
     modalOverlay.classList.add('active');
     document.body.style.overflow = 'hidden';
   }
@@ -72,17 +111,19 @@
     document.body.style.overflow = '';
   }
 
-  async function connect() {
+  async function connect(key) {
     closeModal();
-    if (typeof window.ethereum === 'undefined') {
-      window.open(window.CONFIG.walletDownloadUrl, '_blank', 'noopener');
+    const provider = findProvider(key);
+    if (!provider) {
+      window.open(walletConfig(key).downloadUrl, '_blank', 'noopener');
       return;
     }
-    const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
-    const chainId = await window.ethereum.request({ method: 'eth_chainId' });
+    const accounts = await provider.request({ method: 'eth_requestAccounts' });
+    const chainId = await provider.request({ method: 'eth_chainId' });
     if (chainId.toLowerCase() !== NET.chainIdHex) {
-      await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: NET.chainIdHex }] });
+      await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: NET.chainIdHex }] });
     }
+    useWallet(provider);
     setAccount(accounts[0]);
   }
 
@@ -93,21 +134,21 @@
   document.querySelectorAll('.wallet-option').forEach((opt) => {
     opt.setAttribute('role', 'button');
     opt.setAttribute('tabindex', '0');
-    opt.addEventListener('click', () => connect().catch((err) => listeners.forEach((cb) => cb(null, err))));
+    opt.addEventListener('click', () => connect(opt.dataset.wallet).catch((err) => listeners.forEach((cb) => cb(null, err))));
     opt.addEventListener('keydown', (e) => { if (e.key === 'Enter') opt.click(); });
   });
 
-  /* Restore an already authorized wallet on the configured network (the wallet keeps it, not the page). */
-  if (typeof window.ethereum !== 'undefined') {
-    Promise.all([
-      window.ethereum.request({ method: 'eth_accounts' }),
-      window.ethereum.request({ method: 'eth_chainId' })
-    ]).then(([accounts, chainId]) => {
-      if (accounts.length > 0 && chainId.toLowerCase() === NET.chainIdHex) setAccount(accounts[0]);
-    });
-    window.ethereum.on('accountsChanged', (accounts) => setAccount(accounts.length ? accounts[0] : null));
-    window.ethereum.on('chainChanged', () => window.location.reload());
-  }
+  /* Restore an already authorized wallet on the configured network (the wallet keeps it, not the page).
+     Only when exactly one installed wallet is authorized: the page does not remember which one was picked. */
+  const installed = Array.from(new Set(Object.keys(window.CONFIG.wallets).map(findProvider).filter(Boolean)));
+  Promise.all(installed.map((provider) => Promise.all([
+    provider.request({ method: 'eth_accounts' }),
+    provider.request({ method: 'eth_chainId' })
+  ]).then(([accounts, chainId]) => (accounts.length > 0 && chainId.toLowerCase() === NET.chainIdHex
+    ? { provider, address: accounts[0] } : null)))).then((results) => {
+    const authorized = results.filter(Boolean);
+    if (authorized.length === 1 && !wallet) { useWallet(authorized[0].provider); setAccount(authorized[0].address); }
+  });
 
   window.App = Object.freeze({
     account: () => account,
@@ -116,8 +157,15 @@
     onWallet: (cb) => { listeners.push(cb); cb(account); },
     signer: () => {
       if (!account) throw new Error('Connect a wallet on ' + NET.name + ' first.');
-      return new ethers.providers.Web3Provider(window.ethereum).getSigner();
+      return new ethers.providers.Web3Provider(wallet).getSigner();
     },
-    provider: () => new ethers.providers.Web3Provider(window.ethereum)
+    provider: () => {
+      if (!wallet) throw new Error('Connect a wallet on ' + NET.name + ' first.');
+      return new ethers.providers.Web3Provider(wallet);
+    },
+    request: (args) => {
+      if (!wallet) throw new Error('Connect a wallet on ' + NET.name + ' first.');
+      return wallet.request(args);
+    }
   });
 })();

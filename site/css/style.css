@@ -310,6 +310,7 @@ a:hover { color: var(--text-bright); }
 .wallet-option-icon.wc { background: #3b99fc22; color: #3b99fc; }
 .wallet-option-icon.cb { background: #0052ff22; color: #0052ff; }
 .wallet-option-icon.rb { background: #7c3aed22; color: #7c3aed; }
+.wallet-option-icon.tw { background: #3375bb22; color: #3375bb; }
 
 .wallet-option-name {
   font-weight: 500;

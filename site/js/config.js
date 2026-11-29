@@ -8,6 +8,19 @@ window.CONFIG = Object.freeze({
     explorerUrl: 'https://etherscan.io'
   }),
   walletDownloadUrl: 'https://metamask.io/download/',
+  /* Wallet picker: EIP-6963 rdns first; `flag` identifies a legacy injected window.ethereum
+     (mobile in-app browsers) only when the wallet did not announce itself via EIP-6963. */
+  wallets: Object.freeze({
+    metamask: Object.freeze({ name: 'MetaMask', rdns: 'io.metamask', flag: 'isMetaMask',
+      notFlags: Object.freeze(['isRabby', 'isTrust', 'isTrustWallet', 'isCoinbaseWallet', 'isBraveWallet']),
+      downloadUrl: 'https://metamask.io/download/' }),
+    trust: Object.freeze({ name: 'Trust Wallet', rdns: 'com.trustwallet.app', flag: 'isTrust',
+      notFlags: Object.freeze([]), downloadUrl: 'https://trustwallet.com/download' }),
+    rabby: Object.freeze({ name: 'Rabby', rdns: 'io.rabby', flag: 'isRabby',
+      notFlags: Object.freeze([]), downloadUrl: 'https://rabby.io/' }),
+    coinbase: Object.freeze({ name: 'Coinbase Wallet', rdns: 'com.coinbase.wallet', flag: 'isCoinbaseWallet',
+      notFlags: Object.freeze([]), downloadUrl: 'https://www.coinbase.com/wallet/downloads' })
+  }),
   CONFEDERATION: Object.freeze({
     API_BASE: 'https://api.btcyield.online/v1',
     SITE_ORIGIN: 'https://btcyield.online',

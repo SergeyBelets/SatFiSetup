@@ -371,7 +371,7 @@
     try {
       const text = 'SatoshiFi confederation request ' + requestId + '\n' + participants.map((p) => p.address).join('\n');
       setStatus(statusEl, 'Confirm the transaction in your wallet…');
-      const hash = await window.ethereum.request({ method: 'eth_sendTransaction', params: [{
+      const hash = await App.request({ method: 'eth_sendTransaction', params: [{
         from: App.account(), to: C.OPERATOR_ADDRESS, value: '0x0', chainId: NET.chainIdHex,
         data: ethers.utils.hexlify(ethers.utils.toUtf8Bytes(text))
       }] });
