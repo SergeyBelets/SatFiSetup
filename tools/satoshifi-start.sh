@@ -318,6 +318,8 @@ export SATOSHIFI_MAX_FEE_PER_GAS_WEI="$(cfg max_fee_per_gas_wei)"
 export SATOSHIFI_MAX_PRIORITY_FEE_PER_GAS_WEI="$(cfg max_priority_fee_per_gas_wei)"
 export SATOSHIFI_MAX_TX_GAS="$(cfg max_tx_gas)"
 PDIR="$H/participant"; mkdir -p "$PDIR"; chmod 700 "$PDIR"
+# Mainnet requires a nonce ledger outside the signer state directory (anti-rollback of signing nonces).
+NONCE_DIR="$HOME/.satoshifi-nonce-ledger"; mkdir -p "$NONCE_DIR"; chmod 700 "$NONCE_DIR"
 INV="$H/invitation.json"
 
 # ---------------------------------------------------------------- 11. invitation
@@ -359,7 +361,7 @@ PY
   FP=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['fingerprint'])" "$INV")
   "$FS" setup join-chain --board "$BOARD" --rpc "$RPC" \
     --accept-fingerprint "$FP" --identity-file "$ID" --directory "$PDIR" \
-    --bitcoin-rpc "http://127.0.0.1:$PORT" --bitcoin-cookie "$COOKIE"
+    --bitcoin-rpc "http://127.0.0.1:$PORT" --bitcoin-cookie "$COOKIE" --nonce-ledger-dir "$NONCE_DIR"
   mark joined
 fi
 BOARD=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['board'])" "$INV")
