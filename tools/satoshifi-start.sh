@@ -195,17 +195,40 @@ RPCF="$H/evm-rpc.url"
 if ! done_step evm_rpc; then
   say "7. Ethereum RPC"
   echo "   Нужен свой URL Ethereum mainnet с архивными запросами (например, Alchemy)."
-  read -r -s -p "   Вставьте URL и нажмите Enter (на экране не отобразится): " URL </dev/tty; echo
-  "$PY" - "$URL" <<'PY'
-import sys
-from web3 import Web3
-w3 = Web3(Web3.HTTPProvider(sys.argv[1], request_kwargs=dict(timeout=30)))
-assert w3.eth.chain_id == 1, "не Ethereum mainnet"
-w3.eth.get_block("finalized")
-code = w3.eth.get_code("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", block_identifier=6100000)
-assert len(code) > 0, "RPC не отвечает на архивные запросы"
+  while true; do
+    read -r -s -p "   Вставьте URL и нажмите Enter (на экране не отобразится): " URL </dev/tty; echo
+    URL="$(printf '%s' "$URL" | tr -d '[:space:]')"
+    # The URL carries a secret key: it goes through the environment and is never printed.
+    if SATOSHIFI_RPC_URL="$URL" "$PY" - <<'PY'
+import os, sys
+url = os.environ["SATOSHIFI_RPC_URL"].strip()
+def fail(message):
+    print("   ✘ " + message)
+    sys.exit(2)
+pastes = url.count("://")
+if pastes > 1:
+    fail("адрес вставлен %d раз подряд. Вставьте его ровно один раз и сразу нажмите Enter." % pastes)
+if not url.startswith("https://"):
+    fail("нужен адрес, начинающийся с https:// (не wss:// и не пустой).")
+try:
+    from web3 import Web3
+    w3 = Web3(Web3.HTTPProvider(url, request_kwargs=dict(timeout=30)))
+    chain = w3.eth.chain_id
+    if chain != 1:
+        fail("это не Ethereum mainnet (chain %d). Выберите сеть Ethereum Mainnet." % chain)
+    w3.eth.get_block("finalized")
+    code = w3.eth.get_code("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", block_identifier=6100000)
+except Exception as error:
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    fail("RPC не ответил (%s%s). Проверьте, что ключ действующий и сеть Ethereum Mainnet."
+         % (type(error).__name__, ", HTTP %s" % status if status else ""))
+if len(code) == 0:
+    fail("RPC не отвечает на архивные запросы. Нужен архивный доступ (у Alchemy он есть).")
 print("   ✔ chain 1, finalized и архивные запросы работают")
 PY
+    then break; fi
+    echo "   Попробуйте ещё раз (Ctrl+C — выйти)."
+  done
   printf '%s\n' "$URL" > "$RPCF"; chmod 600 "$RPCF"; unset URL
   mark evm_rpc
 fi
