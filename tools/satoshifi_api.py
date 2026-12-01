@@ -3,7 +3,7 @@
 """Client for the SatoshiFi monitoring API (wrapper spec 5.2-5.3).
 
 Participants:  bind (work address -> personal wallet), report (heartbeat loop), event.
-Operator:      op-deployment, op-allowlist, op-event, op-state, op-status.
+Operator:      op-deployment, op-allowlist, op-bindings, op-event, op-state, op-status.
 
 Signs requests with the key in an SDK identity file (JSON with "private_key").
 Needs only eth-account, which the SDK already installs.
@@ -204,6 +204,14 @@ def cmd_op_allowlist(args):
     print(json.dumps(signed_call(config, account, "PUT", "/v1/operator/allowlist", payload)))
 
 
+def cmd_op_bindings(args):
+    """Accepted bindings (personal -> work address) of the deployment, with allowlist status."""
+    config = load_config(args.config)
+    account = load_account(config["identity_file"])
+    path = "/v1/operator/bindings?" + urllib.parse.urlencode({"deployment": config["deployment"]})
+    print(json.dumps(signed_call(config, account, "GET", path)))
+
+
 def cmd_op_event(args):
     config = load_config(args.config)
     account = load_account(config["identity_file"])
@@ -266,6 +274,10 @@ def main():
     p.add_argument("--entries", required=True,
                    help='JSON file with the FULL list: [{"personal_address": "0x..", "label": ".."}]')
     p.set_defaults(func=cmd_op_allowlist)
+
+    p = sub.add_parser("op-bindings", help="list accepted bindings personal -> work address (operator)")
+    p.add_argument("--config", required=True)
+    p.set_defaults(func=cmd_op_bindings)
 
     p = sub.add_parser("op-state", help="send a ceremony state snapshot (operator)")
     p.add_argument("--config", required=True)
