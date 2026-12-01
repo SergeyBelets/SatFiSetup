@@ -151,19 +151,33 @@ if ! done_step identity; then
   say "6. Рабочий адрес"
   if [ -e "$ID" ]; then die "$ID уже существует. Новый ключ не создаётся." 20; fi
   "$PY" - "$ID" <<'PY'
-import json, os, sys
+# This program arrives on stdin, so every answer is read from the terminal itself.
+import getpass, json, os, sys
 from eth_account import Account
 from signer_agent.dkg import atomic_private
 Account.enable_unaudited_hdwallet_features()
-account, words = Account.create_with_mnemonic(num_words=12)
-print("\n   Сид-фраза рабочего адреса (запишите на бумагу, никому не показывайте):\n")
-print("   " + words + "\n")
-input("   Записали? Нажмите Enter — экран очистится. ")
-print("\033[2J\033[H", end="")
-check = input("   Для проверки введите 3-е и 9-е слова через пробел: ").split()
-w = words.split()
-if check != [w[2], w[8]]:
-    sys.exit("Слова не совпали. Запустите скрипт снова — сид-фраза будет новой.")
+tty = open("/dev/tty", encoding="utf-8")
+def ask(prompt):
+    print(prompt, end="", flush=True)
+    return tty.readline().rstrip("\n")
+old = " ".join(getpass.getpass("   Если сид-фраза рабочего адреса уже записана (прошлый запуск), введите её — на экране\n"
+                               "   не отобразится. Для новой сид-фразы просто нажмите Enter: ").split())
+if old:
+    try:
+        account = Account.from_mnemonic(old)
+    except Exception:
+        sys.exit("Сид-фраза не распознана. Запустите скрипт снова.")
+    print("   Восстановлен рабочий адрес:", account.address)
+else:
+    account, words = Account.create_with_mnemonic(num_words=12)
+    print("\n   Сид-фраза рабочего адреса (запишите на бумагу, никому не показывайте):\n")
+    print("   " + words + "\n")
+    ask("   Записали? Нажмите Enter — экран очистится. ")
+    print("\033[2J\033[H", end="", flush=True)
+    check = ask("   Для проверки введите 3-е и 9-е слова через пробел: ").split()
+    w = words.split()
+    if check != [w[2], w[8]]:
+        sys.exit("Слова не совпали. Запустите скрипт снова — сид-фраза будет новой.")
 atomic_private(sys.argv[1], json.dumps(dict(private_key=account.key.hex())).encode())
 print("   Рабочий адрес:", account.address)
 PY
