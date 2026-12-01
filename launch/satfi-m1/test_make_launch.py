@@ -91,3 +91,54 @@ def test_never_overwrites(tmp_path):
     (tmp_path / "launch.json").write_text("keep")
     code, result, out = run(tmp_path, data)
     assert code == 2 and result["code"] == "FileExistsError" and out.read_text() == "keep"
+
+
+# --- build_invitation.py: adopt the deployed ZK state contract -------------------------
+
+ADOPTION = {"address": "0x5c7446264557b7E7eb279A772d75b3BE1C75a7a9", "tx_hash": "0x" + "ab" * 32}
+
+
+def built_launch(tmp_path):
+    code, result, out = run(tmp_path, bindings(("Vladimir", W1, True), ("Custodian 2", W2, True)))
+    assert code == 0, result
+    return out
+
+
+def build_inv(tmp_path, config, adoption, output="inv"):
+    zk = tmp_path / "zk-relay.json"
+    zk.write_text(json.dumps(adoption))
+    p = subprocess.run([sys.executable, str(HERE / "build_invitation.py"), "--config", str(config),
+                        "--zk-relay", str(zk), "--output", str(tmp_path / output)], capture_output=True, text=True)
+    return p.returncode, p.stdout
+
+
+def test_invitation_adopts_deployed_state_and_changes_nothing_else(tmp_path):
+    config = built_launch(tmp_path)
+    code, out = build_inv(tmp_path, config, ADOPTION)
+    assert code == 0, out
+    adopted = json.loads((tmp_path / "inv" / "invitation.json").read_text())
+    assert adopted["zk_relay"] == ADOPTION
+    plain = subprocess.run(["frost-signer", "configure", "build", "--config", str(config),
+                            "--output", str(tmp_path / "plain")], capture_output=True, text=True)
+    assert plain.returncode == 0
+    reference = json.loads((tmp_path / "plain" / "invitation.json").read_text())
+    assert "zk_relay" not in reference
+    strip = lambda d: {k: v for k, v in d.items() if k not in ("sessions", "zk_relay")}  # sessions are random
+    assert strip(adopted) == strip(reference)
+    inspected = subprocess.run(["frost-signer", "setup", "inspect", "--invite", str(tmp_path / "inv" / "invitation.json")],
+                               capture_output=True, text=True)
+    assert inspected.returncode == 0 and json.loads(inspected.stdout)["invitation"]["zk_relay"] == ADOPTION
+
+
+@pytest.mark.parametrize("adoption", [
+    {"address": ADOPTION["address"].lower(), "tx_hash": ADOPTION["tx_hash"]},
+    {"address": ADOPTION["address"], "tx_hash": "0x" + "AB" * 32},
+    {"address": ADOPTION["address"]},
+    {"address": "0x" + "0" * 40, "tx_hash": ADOPTION["tx_hash"]},
+    dict(ADOPTION, extra=1),
+])
+def test_bad_adoption_rejected_nothing_written(tmp_path, adoption):
+    config = built_launch(tmp_path)
+    code, out = build_inv(tmp_path, config, adoption)
+    assert code == 2 and "ZK_RELAY_ADOPTION_SCHEMA" in out, out
+    assert not (tmp_path / "inv").exists()
