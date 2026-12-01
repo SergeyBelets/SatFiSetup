@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Build the operator's launch.json for `frost-signer configure build` from the single sources:
 invite-params.env (economics, fees, tokens), token-metadata.json, bitcoin-policy.json and the
-accepted bindings returned by `satoshifi_api.py op-bindings` (custodian WORK addresses).
+accepted bindings returned by `satoshifi_api.py op-bindings` (custodian WORK addresses) with labels
+from the allowlist file the operator uploaded with `op-allowlist` (bindings carry no label).
 
 participants = [operator, custodian work addresses in --order]; EVM federation threshold = all
 participants; custodian (confederation + Bitcoin) threshold = max(2, ceil(0.7 c)); min_custodians =
 custodian threshold. Writes nothing on any error; never overwrites --output.
 
 Usage (run with the SDK venv python, from the SDK root):
-  make_launch.py --params DIR/invite-params.env --bindings bindings.json --operator 0x.. \
+  make_launch.py --params DIR/invite-params.env --bindings bindings.json --allowlist allowlist.json --operator 0x.. \
       --order Vladimir "Custodian 2" --evm-from-block N --btc-watch-height N \
       --deadline-days 5 --output launch.json
 """
@@ -49,14 +50,30 @@ def custodian_threshold(count):
     return max(2, (7 * count + 9) // 10)
 
 
-def work_addresses(bindings, order):
+def labels_by_personal(allowlist):
+    if not isinstance(allowlist, list) or not allowlist:
+        raise ValueError("ALLOWLIST_FILE")
+    labels = {}
+    for entry in allowlist:
+        personal = checksum(entry.get("personal_address") if isinstance(entry, dict) else None, "allowlist")
+        label = entry.get("label")
+        if not isinstance(label, str) or not label or personal in labels or label in labels.values():
+            raise ValueError("ALLOWLIST_FILE")
+        labels[personal] = label
+    return labels
+
+
+def work_addresses(bindings, labels, order):
     if bindings.get("status") != "OK" or not isinstance(bindings.get("bindings"), list):
         raise ValueError("BINDINGS_RESPONSE")
     accepted = {}
     for row in bindings["bindings"]:
         if row.get("allowlisted") is not True:
             continue
-        label = row.get("label")
+        personal = checksum(row.get("personal_address"), "personal")
+        if personal not in labels:
+            raise ValueError("BINDING_NOT_IN_ALLOWLIST_FILE:%s" % personal)
+        label = labels[personal]
         if label in accepted:
             raise ValueError("BINDINGS_DUPLICATE_LABEL:%s" % label)
         accepted[label] = checksum(row.get("work_address"), "work:%s" % label)
@@ -67,12 +84,12 @@ def work_addresses(bindings, order):
     return [accepted[label] for label in order]
 
 
-def build_config(params, base, bindings, operator, order, evm_from_block, btc_watch_height, deadline_days, now):
+def build_config(params, base, bindings, labels, operator, order, evm_from_block, btc_watch_height, deadline_days, now):
     p = params
     operator = checksum(operator, "operator")
     if len(order) < 2 or len(set(order)) != len(order):
         raise ValueError("ORDER_NEEDS_TWO_DISTINCT_LABELS")
-    custodians = work_addresses(bindings, order)
+    custodians = work_addresses(bindings, labels, order)
     participants = [operator] + custodians
     if len({a.lower() for a in participants}) != len(participants):
         raise ValueError("PARTICIPANTS_NOT_UNIQUE")
@@ -112,6 +129,7 @@ def main(argv=None):
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--params", required=True)
     a.add_argument("--bindings", required=True)
+    a.add_argument("--allowlist", required=True, help="the allowlist JSON uploaded with op-allowlist (labels)")
     a.add_argument("--operator", required=True)
     a.add_argument("--order", nargs="+", required=True, help="custodian labels from the allowlist, in roster order")
     a.add_argument("--evm-from-block", type=int, required=True)
@@ -124,7 +142,7 @@ def main(argv=None):
         raise FileExistsError(output)
     params_path = Path(args.params)
     config = build_config(read_env(params_path), params_path.parent, json.loads(Path(args.bindings).read_text()),
-                          args.operator, args.order, args.evm_from_block, args.btc_watch_height,
+                          labels_by_personal(json.loads(Path(args.allowlist).read_text())), args.operator, args.order, args.evm_from_block, args.btc_watch_height,
                           args.deadline_days, time.time())
     temp = output.with_name(output.name + ".tmp")
     temp.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
