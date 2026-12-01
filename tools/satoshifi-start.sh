@@ -149,7 +149,9 @@ fi
 ID="$H/identity.json"
 if ! done_step identity; then
   say "6. Рабочий адрес"
-  if [ -e "$ID" ]; then die "$ID уже существует. Новый ключ не создаётся." 20; fi
+  if [ -e "$ID" ]; then
+    echo "   Ключ рабочего адреса уже сохранён прошлым запуском, новый не создаётся."
+  else
   "$PY" - "$ID" <<'PY'
 # This program arrives on stdin, so every answer is read from the terminal itself.
 import getpass, json, os, sys
@@ -181,7 +183,9 @@ else:
 atomic_private(sys.argv[1], json.dumps(dict(private_key=account.key.hex())).encode())
 print("   Рабочий адрес:", account.address)
 PY
+  fi
   [ -e "$ID" ] || die "Ключ не сохранён." 30
+  "$PY" -c "import json,sys;from eth_account import Account;print('   Рабочий адрес:', Account.from_key(json.load(open(sys.argv[1]))['private_key']).address)" "$ID"
   mark identity
 fi
 ME=$("$PY" -c "import json,sys;from eth_account import Account;print(Account.from_key(json.load(open(sys.argv[1]))['private_key']).address)" "$ID")
