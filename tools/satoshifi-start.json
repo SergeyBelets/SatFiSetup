@@ -14,5 +14,8 @@
   "low_balance_wei": "10000000000000000",
   "rust_toolchain": "1.89.0",
   "foundry_version": "1.8.5",
-  "home": ".satoshifi"
+  "home": ".satoshifi",
+  "board": "0xE762d9a41aA1A2C8651590aB632de74e1f052C71",
+  "board_block": "26537240",
+  "log_page_size": "10"
 }

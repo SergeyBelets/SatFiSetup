@@ -325,10 +325,19 @@ INV="$H/invitation.json"
 # ---------------------------------------------------------------- 11. invitation
 if ! done_step joined; then
   say "11. Готов, жду приглашения от оператора $OPERATOR"
-  until "$FS" setup discover --operator "$OPERATOR" --rpc "$RPC" > "$INV.tmp" 2>/dev/null \
+  # The board and its creation block come from the release config: the search starts there, in pages
+  # small enough for free RPC plans (Alchemy free accepts eth_getLogs ranges of at most 10 blocks).
+  DISC=(--operator "$OPERATOR" --rpc "$RPC" --board "$(cfg board)" --from-block "$(cfg board_block)" --log-page-size "$(cfg log_page_size)")
+  until { "$FS" setup discover "${DISC[@]}" > "$INV.tmp" 2>/dev/null || true; } \
         && "$PY" - "$INV.tmp" "$DEPLOYMENT" "$ME" "$INV" <<'PY'
 import json, sys
-found = [i for i in json.load(open(sys.argv[1])).get("invitations", [])
+try:
+    result = json.load(open(sys.argv[1]))
+except ValueError:
+    print("   поиск приглашения: нет ответа, повтор через минуту"); sys.exit(1)
+if result.get("status") == "ERROR":
+    print("   поиск приглашения: %s, повтор через минуту" % result.get("code")); sys.exit(1)
+found = [i for i in result.get("invitations", [])
          if i["invitation"].get("deployment_id") == sys.argv[2]]
 if not found: sys.exit(1)
 if len(found) > 1: sys.exit("Найдено несколько приглашений с этим deployment ID — свяжитесь с оператором.")
