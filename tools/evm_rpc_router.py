@@ -4,8 +4,7 @@
 archive provider. One deterministic rule, no retry on the other upstream:
 
   archive  = state reads (eth_getBalance, eth_getCode, eth_getStorageAt, eth_call,
-             eth_getTransactionCount, eth_getProof) at an explicit block older than head - DEPTH,
-             or at "earliest"
+             eth_getTransactionCount, eth_getProof) at an explicit block number, or at "earliest"
   current  = everything else (logs, receipts, blocks, finalized, fresh state, sending)
 
 Recent data always comes from one upstream, so the SDK never compares two providers' heads.
@@ -23,7 +22,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 STATE_BLOCK_ARG = {"eth_getBalance": 1, "eth_getCode": 1, "eth_getStorageAt": 2, "eth_call": 1,
                    "eth_getTransactionCount": 1, "eth_getProof": 2}
-DEPTH = 120
+# The public node answers HTTP 403 for state even a few blocks old, so every state read pinned to a
+# block number goes to the archive provider; only tags (latest, safe, finalized, pending) stay current.
+DEPTH = 0
 HEAD_TTL = 6.0
 
 
@@ -56,7 +57,7 @@ class Router:
         if block == "earliest":
             return "archive"
         if isinstance(block, str) and block.startswith("0x"):
-            return "archive" if int(block, 16) < self.head() - DEPTH else "current"
+            return "archive" if int(block, 16) <= self.head() - DEPTH else "current"
         return "current"
 
     def handle(self, payload):
