@@ -325,23 +325,25 @@ INV="$H/invitation.json"
 # ---------------------------------------------------------------- 11. invitation
 if ! done_step joined; then
   say "11. Готов, жду приглашения от оператора $OPERATOR"
-  # The board and its creation block come from the release config: the search starts there, in pages
-  # small enough for free RPC plans (Alchemy free accepts eth_getLogs ranges of at most 10 blocks).
-  DISC=(--operator "$OPERATOR" --rpc "$RPC" --board "$(cfg board)" --from-block "$(cfg board_block)" --log-page-size "$(cfg log_page_size)")
-  until { "$FS" setup discover "${DISC[@]}" > "$INV.tmp" 2>/dev/null || true; } \
-        && "$PY" - "$INV.tmp" "$DEPLOYMENT" "$ME" "$INV" <<'PY'
-import json, sys
+  # The board is read directly at its address from the release config: invitation() proves the board
+  # from its creation transaction, so no log search is needed (free RPC plans limit eth_getLogs).
+  until SATOSHIFI_RPC_URL="$RPC" "$PY" - "$(cfg board)" "$(cfg board_block)" "$OPERATOR" "$DEPLOYMENT" "$INV" <<'PY'
+import json, os, sys
+from web3 import Web3
+from signer_agent.onchain_transport import invitation
+from signer_agent.onboarding import fingerprint
+board, block, operator, deployment, out = sys.argv[1:6]
 try:
-    result = json.load(open(sys.argv[1]))
-except ValueError:
-    print("   поиск приглашения: нет ответа, повтор через минуту"); sys.exit(1)
-if result.get("status") == "ERROR":
-    print("   поиск приглашения: %s, повтор через минуту" % result.get("code")); sys.exit(1)
-found = [i for i in result.get("invitations", [])
-         if i["invitation"].get("deployment_id") == sys.argv[2]]
-if not found: sys.exit(1)
-if len(found) > 1: sys.exit("Найдено несколько приглашений с этим deployment ID — свяжитесь с оператором.")
-json.dump(found[0], open(sys.argv[4], "w"), indent=1)
+    w3 = Web3(Web3.HTTPProvider(os.environ["SATOSHIFI_RPC_URL"], request_kwargs=dict(timeout=60)))
+    found, invite = invitation(w3, Web3.to_checksum_address(board), birth_hint=int(block))
+except Exception as error:
+    print("   чтение приглашения: %s, повтор через минуту" % type(error).__name__, flush=True)
+    sys.exit(1)
+if invite["operator"] != Web3.to_checksum_address(operator) or invite.get("deployment_id") != deployment:
+    print("   ✘ доска не от оператора %s / развёртывания %s — свяжитесь с оператором" % (operator, deployment), flush=True)
+    sys.exit(1)
+json.dump(dict(board=found.address, block=str(block), fingerprint=fingerprint(invite), invitation=invite),
+          open(out, "w"), indent=1)
 PY
   do sleep 60; done
   rm -f "$INV.tmp"
