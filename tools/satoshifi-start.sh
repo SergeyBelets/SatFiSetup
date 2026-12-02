@@ -91,8 +91,23 @@ if ! done_step source; then
   chmod -R go-w "$SDK"
   ok "SDK на коммите $COMMIT, файлы совпадают с репозиторием"
   mark source
-else
-  [ "$(git -C "$SDK" rev-parse HEAD)" = "$COMMIT" ] || die "SDK на другом коммите, чем в команде. Сверьте коммит с оператором." 20
+elif [ "$(git -C "$SDK" rev-parse HEAD)" != "$COMMIT" ]; then
+  # A newer release of the same SDK: switch to it here instead of asking for a manual checkout.
+  [ -z "$(git -C "$SDK" status --porcelain --untracked-files=no)" ] || die "Файлы SDK изменены локально." 20
+  OLD="$(git -C "$SDK" rev-parse HEAD)"
+  git -C "$SDK" fetch --quiet origin
+  git -C "$SDK" cat-file -e "$COMMIT^{commit}" 2>/dev/null || die "Коммит $COMMIT не найден в репозитории. Сверьте коммит с оператором." 20
+  CHANGED="$(git -C "$SDK" diff --name-only "$OLD" "$COMMIT" | grep -v -E '^(tools|site|launch|backend|docs)/' || true)"
+  git -C "$SDK" -c advice.detachedHead=false checkout --quiet "$COMMIT"
+  [ "$(git -C "$SDK" rev-parse HEAD)" = "$COMMIT" ] || die "Коммит не совпал." 20
+  chmod -R go-w "$SDK"
+  if [ -n "$CHANGED" ]; then
+    # Protocol sources changed: rebuild instead of reusing the old binaries.
+    grep -vx build "$DONE" > "$DONE.tmp" || true; mv "$DONE.tmp" "$DONE"
+    ok "SDK обновлён до $COMMIT, изменились исходники протокола — будет пересборка"
+  else
+    ok "SDK обновлён до $COMMIT (изменились только служебные файлы, пересборка не нужна)"
+  fi
 fi
 [ "$(cfg chain_id)" = 1 ] || die "Конфигурация не для Ethereum mainnet." 20
 OPERATOR="$(cfg operator)"; DEPLOYMENT="$(cfg deployment_id)"
