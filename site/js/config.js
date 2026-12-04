@@ -37,7 +37,7 @@ window.CONFIG = Object.freeze({
       repository: 'https://github.com/SergeyBelets/SatFiSetup',
       rawBase: 'https://raw.githubusercontent.com/SergeyBelets/SatFiSetup',
       checkScript: 'tools/satoshifi-check.sh',
-      commit: 'f97496b544f9b1802adc518e1296b5d7613da49a',
+      commit: '6e92908984124b392aaf28226127fcfb05b467ae',
       script: 'tools/satoshifi-start.sh',
       scriptSha256: '9dacdbd75660fc3721005c715ac2bc84941ffdfc83a771cb81444c55e12bdb0b'
     }),
