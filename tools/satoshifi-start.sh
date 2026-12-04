@@ -111,6 +111,9 @@ elif [ "$(git -C "$SDK" rev-parse HEAD)" != "$COMMIT" ]; then
 fi
 [ "$(cfg chain_id)" = 1 ] || die "Конфигурация не для Ethereum mainnet." 20
 OPERATOR="$(cfg operator)"; DEPLOYMENT="$(cfg deployment_id)"
+# Bot, monitoring and wallet bindings stay under the deployment they were registered with; the
+# on-chain deployment ID changes on a relaunch, the custodian's binding does not.
+API_DEPLOYMENT="$(cfg api_deployment_id)"
 
 # ---------------------------------------------------------------- 4. toolchains
 export PATH="$HOME/.cargo/bin:$HOME/.foundry/bin:$PATH"
@@ -279,7 +282,7 @@ start_shim
 # ---------------------------------------------------------------- 9. monitoring
 if ! done_step monitor; then
   say "9. Мониторинг (отчёт боту каждые 5 минут)"
-  "$PY" - "$H/report.json" "$(cfg api_base)" "$DEPLOYMENT" "$ID" "$RPC" "$(cfg low_balance_wei)" "$(cfg bind_page)" <<'PY'
+  "$PY" - "$H/report.json" "$(cfg api_base)" "$API_DEPLOYMENT" "$ID" "$RPC" "$(cfg low_balance_wei)" "$(cfg bind_page)" <<'PY'
 import json, os, sys
 p, api, dep, ident, rpc, minb, page = sys.argv[1:]
 fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -334,8 +337,12 @@ export SATOSHIFI_MAX_PRIORITY_FEE_PER_GAS_WEI="$(cfg max_priority_fee_per_gas_we
 export SATOSHIFI_MAX_TX_GAS="$(cfg max_tx_gas)"
 PDIR="$H/participant"; mkdir -p "$PDIR"; chmod 700 "$PDIR"
 # Mainnet requires a nonce ledger outside the signer state directory (anti-rollback of signing nonces).
-NONCE_DIR="$HOME/.satoshifi-nonce-ledger"; mkdir -p "$NONCE_DIR"; chmod 700 "$NONCE_DIR"
+# One ledger directory per invitation board: a relaunch never meets the previous enrollment's ledger.
+NONCE_DIR="$HOME/.satoshifi-nonce-ledger/$(cfg board | tr 'A-F' 'a-f')"
+mkdir -p "$NONCE_DIR"; chmod 700 "$HOME/.satoshifi-nonce-ledger" "$NONCE_DIR"
 INV="$H/invitation.json"
+# A release with a new board (relaunch) archives the previous enrollment and repeats step 11.
+bash "$SDK/tools/satoshifi-run.sh" retire || die "Не удалось убрать прежнее вступление в архив — пришлите этот экран оператору." 10
 
 # ---------------------------------------------------------------- 11. invitation
 if ! done_step joined; then

@@ -292,3 +292,52 @@ def test_install_without_service_manager_stops_manual_loop_and_supervises(home):
         assert again.stdout.count("надзор уже работает") == 4
     finally:
         loop.kill()  # the fixture stops every process started under this home
+
+
+def retire(home):
+    return subprocess.run(["bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), "retire"],
+                          env=env(home), capture_output=True, text=True, timeout=60)
+
+
+def test_retire_is_a_no_op_for_the_same_board(home):
+    (home / ".satoshifi/participant").mkdir()
+    (home / ".satoshifi/start.done").write_text("bound\nfunded\njoined\n")
+    out = retire(home)
+    assert out.returncode == 0 and out.stdout == ""
+    assert (home / ".satoshifi/invitation.json").exists()
+    assert "joined" in (home / ".satoshifi/start.done").read_text()
+
+
+def test_retire_archives_the_old_enrollment_and_stops_its_processes(home):
+    h = home / ".satoshifi"
+    (h / "invitation.json").write_text(json.dumps(dict(board="0x1111111111111111111111111111111111111111")))
+    (h / "participant").mkdir()
+    (h / "participant/conf_ceremony.enc").write_text("old")
+    (h / "run").mkdir()
+    (h / "run/sign-progress.json").write_text("{}")
+    (h / "run/dkg.complete").write_text("1")
+    (h / "start.done").write_text("identity\nbound\nfunded\njoined\n")
+    (h / "identity.json").write_text("key")
+    old_dkg = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "flow", "dkg", "--board",
+                                "0x1111", str(home)])
+    old_sign = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "satoshifi_autosign.py",
+                                 "--board", "0x1111", str(home)])
+    out = retire(home)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert old_dkg.wait(timeout=15) is not None and old_sign.wait(timeout=15) is not None
+    archived = [p.name for p in h.iterdir() if p.name.startswith("participant-")]
+    assert len(archived) == 1 and archived[0].endswith("-0x11111111")
+    assert (h / archived[0] / "conf_ceremony.enc").read_text() == "old"
+    assert list((h / "participant").iterdir()) == []
+    assert not (h / "invitation.json").exists()
+    assert any(p.name.startswith("invitation-") for p in h.iterdir())
+    assert not (h / "run/sign-progress.json").exists() and not (h / "run/dkg.complete").exists()
+    assert (h / "start.done").read_text() == "identity\nbound\nfunded\n"
+    assert (h / "identity.json").read_text() == "key"  # the work key is never touched
+    assert retire(home).stdout == ""  # idempotent: nothing left to retire
+
+
+def test_stop_rejects_unknown_role(home):
+    out = subprocess.run(["bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), "stop", "miner"],
+                         env=env(home), capture_output=True, text=True)
+    assert out.returncode == 2

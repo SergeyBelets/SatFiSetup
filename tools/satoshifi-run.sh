@@ -6,6 +6,8 @@
 #                                      instance started earlier, report restarts to the bot
 #   satoshifi-run.sh install           register the three supervisors with launchd (macOS) or
 #                                      systemd --user (Linux) so they also survive a reboot
+#   satoshifi-run.sh stop ROLE...      stop supervisors and their processes (explicit stop)
+#   satoshifi-run.sh retire            the release names a new board: archive the old enrollment
 #   satoshifi-run.sh unit ROLE OS      print the service definition (Darwin|Linux) without installing
 #
 # The supervisor never kills its child. Stopping or reloading a service leaves the running process
@@ -139,6 +141,49 @@ install() {
   fi
 }
 
+# ------------------------------------------------------------------ stop and retire
+stop() {  # stop the named supervisors AND their processes (explicit, unlike a service reload)
+  local role pat
+  for role in "$@"; do
+    pat="$(pattern "$role")" || { echo "unknown role: $role" >&2; return 2; }
+    if [ "$(uname -s)" = Darwin ]; then
+      launchctl bootout "gui/$(id -u)/$LABEL.$role" 2>/dev/null || true
+    elif systemctl --user show-environment >/dev/null 2>&1; then
+      systemctl --user stop "satoshifi-$role" 2>/dev/null || true
+    fi
+    pkill -f "satoshifi-run.sh $role" 2>/dev/null || true
+    pkill -f "$pat" 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -f "$pat" >/dev/null || break; sleep 1; done
+    pgrep -f "$pat" >/dev/null && pkill -9 -f "$pat"
+    rm -rf "$RUN/$role.lock"
+    echo "   ✔ $role остановлен"
+  done
+}
+
+retire() {
+  # The release names a new invitation board (relaunch): move the previous enrollment aside so the
+  # new one starts clean. The work key, RPC, binding and balance are kept.
+  local inv="$H/invitation.json" old new tag
+  [ -f "$inv" ] || return 0
+  old=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['board'])" "$inv") || return 1
+  new=$(cfg board) || return 1
+  [ "$(printf %s "$old" | tr 'A-F' 'a-f')" = "$(printf %s "$new" | tr 'A-F' 'a-f')" ] && return 0
+  echo "   Новое приглашение: прежнее вступление ($old) уходит в архив"
+  stop dkg sign || return 1
+  tag="$(date +%Y%m%dT%H%M%S)-$(printf %s "$old" | cut -c1-10)"
+  mkdir -p "$RUN" && chmod 700 "$RUN"
+  [ -d "$H/participant" ] && mv "$H/participant" "$H/participant-$tag"
+  mv "$inv" "$H/invitation-$tag.json"
+  [ -f "$RUN/sign-progress.json" ] && mv "$RUN/sign-progress.json" "$RUN/sign-progress-$tag.json"
+  rm -f "$RUN/dkg.complete"
+  if [ -f "$H/start.done" ]; then
+    grep -vx joined "$H/start.done" > "$H/start.done.tmp" || true
+    mv "$H/start.done.tmp" "$H/start.done"
+  fi
+  mkdir -p "$H/participant" && chmod 700 "$H/participant"
+  echo "   ✔ Архив: $H/participant-$tag"
+}
+
 # ------------------------------------------------------------------ supervision
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$RUN/$ROLE.log"; }
 nap() { sleep "$1" & wait $!; }  # interruptible: a stop signal is handled at once, not after the sleep
@@ -258,7 +303,9 @@ supervise() {
 
 case "${1:-}" in
   install) install ;;
+  stop)    shift; stop "$@" ;;
+  retire)  retire ;;
   unit)    unit "${2:-}" "${3:-}" ;;
   shim|report|dkg|sign) ROLE="$1"; supervise ;;
-  *) echo "usage: satoshifi-run.sh shim|report|dkg|sign|install|unit ROLE OS" >&2; exit 2 ;;
+  *) echo "usage: satoshifi-run.sh shim|report|dkg|sign|install|stop ROLE...|retire|unit ROLE OS" >&2; exit 2 ;;
 esac
