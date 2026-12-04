@@ -161,18 +161,19 @@ stop() {  # stop the named supervisors AND their processes (explicit, unlike a s
 }
 
 retire() {
-  # The release names a new invitation board (relaunch): move the previous enrollment aside so the
-  # new one starts clean. The work key, RPC, binding and balance are kept.
+  # The release names a new invitation board (relaunch): stop the previous enrollment's processes and
+  # repeat step 11 into a new per-board directory. The previous participant directory stays in place:
+  # the work key's transaction journal refers to its journals by absolute path. The work key, RPC,
+  # binding and balance are kept.
   local inv="$H/invitation.json" old new tag
   [ -f "$inv" ] || return 0
   old=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['board'])" "$inv") || return 1
   new=$(cfg board) || return 1
   [ "$(printf %s "$old" | tr 'A-F' 'a-f')" = "$(printf %s "$new" | tr 'A-F' 'a-f')" ] && return 0
-  echo "   Новое приглашение: прежнее вступление ($old) уходит в архив"
+  echo "   Новое приглашение: прежнее вступление ($old) остановлено"
   stop dkg sign || return 1
   tag="$(date +%Y%m%dT%H%M%S)-$(printf %s "$old" | cut -c1-10)"
   mkdir -p "$RUN" && chmod 700 "$RUN"
-  [ -d "$H/participant" ] && mv "$H/participant" "$H/participant-$tag"
   mv "$inv" "$H/invitation-$tag.json"
   [ -f "$RUN/sign-progress.json" ] && mv "$RUN/sign-progress.json" "$RUN/sign-progress-$tag.json"
   rm -f "$RUN/dkg.complete"
@@ -180,8 +181,7 @@ retire() {
     grep -vx joined "$H/start.done" > "$H/start.done.tmp" || true
     mv "$H/start.done.tmp" "$H/start.done"
   fi
-  mkdir -p "$H/participant" && chmod 700 "$H/participant"
-  echo "   ✔ Архив: $H/participant-$tag"
+  echo "   ✔ Прежнее приглашение: $H/invitation-$tag.json"
 }
 
 # ------------------------------------------------------------------ supervision
@@ -236,12 +236,13 @@ command_for() {
       SATOSHIFI_MAX_PRIORITY_FEE_PER_GAS_WEI="$(cfg max_priority_fee_per_gas_wei)" || return 1
       SATOSHIFI_MAX_TX_GAS="$(cfg max_tx_gas)" || return 1
       export SATOSHIFI_MAX_FEE_PER_GAS_WEI SATOSHIFI_MAX_PRIORITY_FEE_PER_GAS_WEI SATOSHIFI_MAX_TX_GAS
-      local board; board=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['board'])" "$H/invitation.json") || return 1
+      local board pdir; board=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['board'])" "$H/invitation.json") || return 1
+      pdir="$H/participants/$(printf %s "$board" | tr 'A-F' 'a-f')"
       # The RPC URL is read at every start, so a replaced key takes effect after the next restart.
       if [ "$ROLE" = sign ]; then
         # Signs every intent of this board that sign-evm accepts; see satoshifi_autosign.py for the policy.
         CMD=("$PY" "$SDK/tools/satoshifi_autosign.py" --board "$board" --rpc-file "$H/evm-rpc.url"
-             --identity-file "$H/identity.json" --directory "$H/participant" --roles evm_ceremony conf_ceremony
+             --identity-file "$H/identity.json" --directory "$pdir" --roles evm_ceremony conf_ceremony
              --frost-signer "$FS"
              --bitcoin-rpc "http://127.0.0.1:$(cfg bitcoin_shim_port)" --bitcoin-cookie "$H/btc-rpc.cookie"
              --progress "$RUN/sign-progress.json" --confirmations "$(cfg autosign_confirmations)"
@@ -251,7 +252,7 @@ command_for() {
         return 0
       fi
       CMD=("$FS" flow dkg --board "$board" --rpc "$(cat "$H/evm-rpc.url")" --identity-file "$H/identity.json"
-           --directory "$H/participant" --bitcoin-rpc "http://127.0.0.1:$(cfg bitcoin_shim_port)"
+           --directory "$pdir" --bitcoin-rpc "http://127.0.0.1:$(cfg bitcoin_shim_port)"
            --bitcoin-cookie "$H/btc-rpc.cookie" --interval 15 --timeout 604800) ;;
   esac
 }

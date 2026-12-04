@@ -18,6 +18,7 @@
   "home": ".satoshifi",
   "board": "0xf2579DF58287563DD7D41e3032dd4BEC52383719",
   "board_block": "26554902",
+  "invitation_fingerprint": "44a27da77452e3efe0d7666551ac3aed68d5134129a2d6886b901573db4f491d",
   "log_page_size": "10",
   "supervisor_restart_s": 20,
   "supervisor_crash_window_s": 600,

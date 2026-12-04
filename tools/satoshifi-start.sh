@@ -335,13 +335,17 @@ fi
 export SATOSHIFI_MAX_FEE_PER_GAS_WEI="$(cfg max_fee_per_gas_wei)"
 export SATOSHIFI_MAX_PRIORITY_FEE_PER_GAS_WEI="$(cfg max_priority_fee_per_gas_wei)"
 export SATOSHIFI_MAX_TX_GAS="$(cfg max_tx_gas)"
-PDIR="$H/participant"; mkdir -p "$PDIR"; chmod 700 "$PDIR"
+# One participant directory per invitation board. A previous enrollment's directory is never moved:
+# the work key's transaction journal refers to its journals by absolute path, and recovery of any
+# earlier transaction must still find them.
+mkdir -p "$H/participants"; chmod 700 "$H/participants"
+PDIR="$H/participants/$(cfg board | tr 'A-F' 'a-f')"; mkdir -p "$PDIR"; chmod 700 "$PDIR"
 # Mainnet requires a nonce ledger outside the signer state directory (anti-rollback of signing nonces).
 # One ledger directory per invitation board: a relaunch never meets the previous enrollment's ledger.
 NONCE_DIR="$HOME/.satoshifi-nonce-ledger/$(cfg board | tr 'A-F' 'a-f')"
 mkdir -p "$NONCE_DIR"; chmod 700 "$HOME/.satoshifi-nonce-ledger" "$NONCE_DIR"
 INV="$H/invitation.json"
-# A release with a new board (relaunch) archives the previous enrollment and repeats step 11.
+# A release with a new board (relaunch) stops the previous enrollment's processes and repeats step 11.
 bash "$SDK/tools/satoshifi-run.sh" retire || die "Не удалось убрать прежнее вступление в архив — пришлите этот экран оператору." 10
 
 # ---------------------------------------------------------------- 11. invitation
@@ -389,9 +393,13 @@ if sys.argv[2].lower() not in [p.lower() for p in parts]:
     sys.exit("Вашего рабочего адреса нет в составе — свяжитесь с оператором.")
 PY
   echo
-  ask "Код приглашения совпал с тем, что оператор прислал в Telegram, и вы вступаете?" || die "Вы отказались от вступления." 30
   BOARD=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['board'])" "$INV")
   FP=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['fingerprint'])" "$INV")
+  # The invitation code is pinned in the release (whose script hash the custodian checked), so it is
+  # compared here instead of asking a person to compare two long strings by eye.
+  [ "$FP" = "$(cfg invitation_fingerprint)" ] \
+    || die "Код приглашения $FP не совпадает с релизом — не вступайте, сообщите оператору." 30
+  ok "Код приглашения совпал с релизом"
   "$FS" setup join-chain --board "$BOARD" --rpc "$RPC" \
     --accept-fingerprint "$FP" --identity-file "$ID" --directory "$PDIR" \
     --bitcoin-rpc "http://127.0.0.1:$PORT" --bitcoin-cookie "$COOKIE" --nonce-ledger-dir "$NONCE_DIR"

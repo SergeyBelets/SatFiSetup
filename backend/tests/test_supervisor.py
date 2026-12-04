@@ -130,13 +130,17 @@ def test_child_gets_mainnet_limits_and_the_rpc_from_its_file(home):
     assert argv[:3] == ["flow", "dkg", "--board"]
     assert argv[argv.index("--rpc") + 1] == SECRET_RPC
     assert argv[argv.index("--bitcoin-rpc") + 1] == "http://127.0.0.1:8399"
+    board = argv[argv.index("--board") + 1].lower()
+    assert argv[argv.index("--directory") + 1] == str(home / ".satoshifi/participants" / board)
 
 
 def test_sign_role_runs_the_autosigner_with_limits_and_custodian_journal(home):
     shutil.copy(ROOT / "tools" / "satoshifi_autosign.py", home / "satfi-sdk/tools/satoshifi_autosign.py")
-    (home / ".satoshifi/participant").mkdir()
+    board = json.loads((home / ".satoshifi/invitation.json").read_text())["board"].lower()
+    pdir = home / ".satoshifi/participants" / board
+    pdir.mkdir(parents=True)
     for role in ("evm_ceremony", "conf_ceremony"):
-        (home / ".satoshifi/participant" / (role + ".enc")).write_text("x")
+        (pdir / (role + ".enc")).write_text("x")
     sup = spawn(home, "sign")
     try:
         assert wait_for(lambda: alive(str(home / "satfi-sdk/tools/satoshifi_autosign.py")))
@@ -149,6 +153,7 @@ def test_sign_role_runs_the_autosigner_with_limits_and_custodian_journal(home):
         assert argv[argv.index("--rpc-file") + 1] == str(home / ".satoshifi/evm-rpc.url")
         assert SECRET_RPC not in argv  # the autosigner reads the URL from its file
         assert argv[argv.index("--roles") + 1:argv.index("--roles") + 3] == ["evm_ceremony", "conf_ceremony"]
+        assert argv[argv.index("--directory") + 1] == str(pdir)  # one participant directory per board
     finally:
         sup.send_signal(signal.SIGTERM)
         sup.wait(timeout=10)
@@ -308,7 +313,7 @@ def test_retire_is_a_no_op_for_the_same_board(home):
     assert "joined" in (home / ".satoshifi/start.done").read_text()
 
 
-def test_retire_archives_the_old_enrollment_and_stops_its_processes(home):
+def test_retire_stops_the_old_enrollment_and_leaves_its_journals_in_place(home):
     h = home / ".satoshifi"
     (h / "invitation.json").write_text(json.dumps(dict(board="0x1111111111111111111111111111111111111111")))
     (h / "participant").mkdir()
@@ -325,10 +330,9 @@ def test_retire_archives_the_old_enrollment_and_stops_its_processes(home):
     out = retire(home)
     assert out.returncode == 0, out.stdout + out.stderr
     assert old_dkg.wait(timeout=15) is not None and old_sign.wait(timeout=15) is not None
-    archived = [p.name for p in h.iterdir() if p.name.startswith("participant-")]
-    assert len(archived) == 1 and archived[0].endswith("-0x11111111")
-    assert (h / archived[0] / "conf_ceremony.enc").read_text() == "old"
-    assert list((h / "participant").iterdir()) == []
+    # The work key's transaction journal points at these journals by absolute path: never moved.
+    assert (h / "participant/conf_ceremony.enc").read_text() == "old"
+    assert not [p for p in h.iterdir() if p.name.startswith("participant-")]
     assert not (h / "invitation.json").exists()
     assert any(p.name.startswith("invitation-") for p in h.iterdir())
     assert not (h / "run/sign-progress.json").exists() and not (h / "run/dkg.complete").exists()
