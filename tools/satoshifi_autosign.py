@@ -113,7 +113,12 @@ class Signer:
         self.read_sessions = sessions
         self.cli = cli
         self.progress = Progress(a.progress)
-        self.enrolled = {r for r in ROLES if (Path(a.directory) / (r + ".enc")).is_file()}
+        # Roles are stated explicitly: a state file alone does not prove membership (the operator's
+        # directory also holds custodian-only roles it is NOT_A_PARTICIPANT in).
+        self.enrolled = set(a.roles)
+        missing = [r for r in a.roles if not (Path(a.directory) / (r + ".enc")).is_file()]
+        if missing:
+            raise SystemExit("AUTOSIGN_ROLE_STATE_MISSING " + " ".join(missing))
 
     def rpc(self):
         return Path(self.a.rpc_file).read_text().strip()
@@ -212,6 +217,7 @@ def parse(argv):
     p.add_argument("--rpc-file", required=True, help="file with the EVM RPC URL (read at every pass, never printed)")
     p.add_argument("--identity-file", required=True)
     p.add_argument("--directory", required=True, help="participant directory with <role>.enc and password")
+    p.add_argument("--roles", required=True, nargs="+", choices=ROLES, help="roles this participant signs for")
     p.add_argument("--frost-signer", required=True)
     p.add_argument("--bitcoin-rpc", required=True)
     p.add_argument("--bitcoin-cookie", required=True)

@@ -196,7 +196,8 @@ command_for() {
       if [ "$ROLE" = sign ]; then
         # Signs every intent of this board that sign-evm accepts; see satoshifi_autosign.py for the policy.
         CMD=("$PY" "$SDK/tools/satoshifi_autosign.py" --board "$board" --rpc-file "$H/evm-rpc.url"
-             --identity-file "$H/identity.json" --directory "$H/participant" --frost-signer "$FS"
+             --identity-file "$H/identity.json" --directory "$H/participant" --roles evm_ceremony conf_ceremony
+             --frost-signer "$FS"
              --bitcoin-rpc "http://127.0.0.1:$(cfg bitcoin_shim_port)" --bitcoin-cookie "$H/btc-rpc.cookie"
              --progress "$RUN/sign-progress.json" --confirmations "$(cfg autosign_confirmations)"
              --interval "$(cfg autosign_interval_s)" --value-error-limit "$(cfg autosign_value_error_limit)"

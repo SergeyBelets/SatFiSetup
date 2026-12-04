@@ -51,9 +51,9 @@ def setup(tmp_path):
     api.write_text("import json,sys\nopen(%r,'a').write(json.dumps(sys.argv[1:])+'\\n')\n" % str(events))
     (tmp_path / "report.json").write_text("{}")
 
-    def make(chain, *extra, custodian=True):
+    def make(chain, *extra, custodian=True, roles=("evm_ceremony", "conf_ceremony")):
         argv = ["--board", "0x" + "e7" * 20, "--rpc-file", str(tmp_path / "rpc.url"),
-                "--identity-file", str(tmp_path / "id.json"), "--directory", str(part),
+                "--identity-file", str(tmp_path / "id.json"), "--directory", str(part), "--roles", *roles,
                 "--frost-signer", "/sdk/frost-signer", "--bitcoin-rpc", "http://127.0.0.1:8399",
                 "--bitcoin-cookie", str(tmp_path / "cookie"), "--progress", str(tmp_path / "progress.json"),
                 "--confirmations", "12", "--interval", "1", "--value-error-limit", "3",
@@ -126,13 +126,19 @@ def test_sessions_are_processed_strictly_one_after_another(setup):
     assert [(c[0], c[1]) for c in chain.calls] == [("sign", 1), ("approve", 1), ("sign", 2), ("sign", 3)]
 
 
-def test_role_without_local_state_is_closed_without_commands(setup):
+def test_role_not_listed_is_closed_without_commands_even_with_a_state_file(setup):
+    make, _, tmp = setup
+    chain = Chain([(4, intent("conf_ceremony"))], {})
+    make(chain, roles=("evm_ceremony",)).tick()  # the operator: conf state exists, but it is not a member
+    assert chain.calls == []
+    assert progress(tmp)["4"] == {"phase": "done", "note": "not a participant of conf_ceremony"}
+
+
+def test_listed_role_without_state_refuses_to_start(setup):
     make, _, tmp = setup
     (tmp / "participant/evm_ceremony.enc").unlink()
-    chain = Chain([(4, intent("evm_ceremony"))], {})
-    make(chain).tick()
-    assert chain.calls == []
-    assert progress(tmp)["4"] == {"phase": "done", "note": "not a participant of evm_ceremony"}
+    with pytest.raises(SystemExit, match="AUTOSIGN_ROLE_STATE_MISSING evm_ceremony"):
+        make(Chain([], {}))
 
 
 def test_operator_mode_skips_custodian_approval(setup):

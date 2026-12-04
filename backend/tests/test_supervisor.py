@@ -134,6 +134,9 @@ def test_child_gets_mainnet_limits_and_the_rpc_from_its_file(home):
 
 def test_sign_role_runs_the_autosigner_with_limits_and_custodian_journal(home):
     shutil.copy(ROOT / "tools" / "satoshifi_autosign.py", home / "satfi-sdk/tools/satoshifi_autosign.py")
+    (home / ".satoshifi/participant").mkdir()
+    for role in ("evm_ceremony", "conf_ceremony"):
+        (home / ".satoshifi/participant" / (role + ".enc")).write_text("x")
     sup = spawn(home, "sign")
     try:
         assert wait_for(lambda: alive(str(home / "satfi-sdk/tools/satoshifi_autosign.py")))
@@ -145,6 +148,7 @@ def test_sign_role_runs_the_autosigner_with_limits_and_custodian_journal(home):
         assert argv[argv.index("--custodian-state") + 1] == str(home / ".satoshifi/custodian.sqlite")
         assert argv[argv.index("--rpc-file") + 1] == str(home / ".satoshifi/evm-rpc.url")
         assert SECRET_RPC not in argv  # the autosigner reads the URL from its file
+        assert argv[argv.index("--roles") + 1:argv.index("--roles") + 3] == ["evm_ceremony", "conf_ceremony"]
     finally:
         sup.send_signal(signal.SIGTERM)
         sup.wait(timeout=10)
