@@ -65,7 +65,7 @@ def home(tmp_path):
     (sdk / "tools" / "btc_rpc_shim.py").write_text(SHIM)
     h = tmp_path / ".satoshifi"
     h.mkdir(mode=0o700)
-    (h / "invitation.json").write_text(json.dumps(dict(board="0xE762d9a41aA1A2C8651590aB632de74e1f052C71")))
+    (h / "invitation.json").write_text(json.dumps(dict(board=config["board"])))  # the release's board
     (h / "evm-rpc.url").write_text(SECRET_RPC + "\n")
     (h / "report.json").write_text("{}")
     yield tmp_path
