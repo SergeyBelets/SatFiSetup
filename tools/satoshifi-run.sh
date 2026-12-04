@@ -94,14 +94,18 @@ install() {
   # A hand-started restart loop would race the supervisor for the same process: stop the loop
   # shell only. Its current child keeps running and is adopted below.
   if pkill -f "F=flow; while true" 2>/dev/null; then echo "   Ручной цикл перезапуска остановлен, процесс передан сервису"; fi
-  local os role file tmp changed
+  local os role file tmp changed upgraded=0 digest
   os="$(uname -s)"
+  # A new supervisor script needs fresh supervisors even when the service definitions are unchanged.
+  # Restarting a supervisor never interrupts its child: the new one adopts the running process.
+  digest=$("$PY" -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$SELF") || return 1
+  [ "$(cat "$RUN/supervisor.sha256" 2>/dev/null)" = "$digest" ] || upgraded=1
   if [ "$os" = Darwin ]; then
     mkdir -p "$HOME/Library/LaunchAgents"
     for role in $ROLES; do
       file="$HOME/Library/LaunchAgents/$LABEL.$role.plist"; tmp="$file.tmp"
       unit "$role" Darwin > "$tmp" || return 1
-      changed=1; cmp -s "$tmp" "$file" 2>/dev/null && changed=0
+      changed=1; cmp -s "$tmp" "$file" 2>/dev/null && [ "$upgraded" = 0 ] && changed=0
       mv "$tmp" "$file"
       if launchctl print "gui/$(id -u)/$LABEL.$role" >/dev/null 2>&1; then
         [ "$changed" = 0 ] && { echo "   ✔ $role: сервис уже работает"; continue; }
@@ -116,7 +120,7 @@ install() {
     for role in $ROLES; do
       file="$HOME/.config/systemd/user/satoshifi-$role.service"; tmp="$file.tmp"
       unit "$role" Linux > "$tmp" || return 1
-      changed=1; cmp -s "$tmp" "$file" 2>/dev/null && changed=0
+      changed=1; cmp -s "$tmp" "$file" 2>/dev/null && [ "$upgraded" = 0 ] && changed=0
       mv "$tmp" "$file"
       systemctl --user daemon-reload
       if systemctl --user is-active --quiet "satoshifi-$role" && [ "$changed" = 0 ]; then
@@ -132,13 +136,17 @@ install() {
     # No user service manager (e.g. WSL2 without systemd): the supervisors still restart crashed
     # processes, but nothing restarts them after a reboot. Said explicitly, not hidden.
     for role in $ROLES; do
-      if pgrep -f "satoshifi-run.sh $role" >/dev/null; then echo "   ✔ $role: надзор уже работает"; continue; fi
+      if pgrep -f "satoshifi-run.sh $role" >/dev/null; then
+        [ "$upgraded" = 0 ] && { echo "   ✔ $role: надзор уже работает"; continue; }
+        pkill -f "satoshifi-run.sh $role"; sleep 1  # the old supervisor leaves its child running
+      fi
       if command -v setsid >/dev/null 2>&1; then (setsid nohup /bin/bash "$SELF" "$role" >> "$RUN/$role.service.log" 2>&1 &)
       else (nohup /bin/bash "$SELF" "$role" >> "$RUN/$role.service.log" 2>&1 &); fi
       echo "   ✔ $role: надзор запущен"
     done
     echo "   ! Менеджера сервисов нет (WSL без systemd): после перезагрузки запустите эту же команду снова."
   fi
+  echo "$digest" > "$RUN/supervisor.sha256"
 }
 
 # ------------------------------------------------------------------ stop and retire
@@ -287,7 +295,9 @@ supervise() {
       event DKG_COMPLETE "dkg: all ceremonies active"
       log "ceremony complete, supervisor exits"; exit 0
     fi
-    if [ "$ROLE" = dkg ] && [ "$rc" = 2 ] && [ "$code" != TIMEOUT ]; then
+    # The SDK exits 2 for every error, transient ones included; only a review or recovery stop
+    # needs a person. Everything else (ValueError from a flaky RPC, TIMEOUT) is a plain restart.
+    if [ "$ROLE" = dkg ] && [ "$rc" = 2 ] && case "$code" in *REVIEW_REQUIRED|*RECOVERY_REQUIRED) true ;; *) false ;; esac; then
       event NEEDS_HUMAN "dkg: $code"
       nap "$REVIEW_S"; continue
     fi

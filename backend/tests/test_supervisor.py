@@ -27,6 +27,10 @@ if step == "done":
     print(json.dumps(dict(status="ACTIVE"))); sys.exit(0)
 if step == "review":
     print(json.dumps(dict(status="DKG_REVIEW_REQUIRED"))); sys.exit(2)
+if step == "crash2":  # the SDK exits 2 for every error, transient ones included
+    print(json.dumps(dict(status="ERROR", code="ValueError", message="x"))); sys.exit(2)
+if step == "recovery":
+    print(json.dumps(dict(status="ERROR", code="PRIOR_TRANSACTION_RECOVERY_REQUIRED"))); sys.exit(2)
 if step == "timeout":
     print(json.dumps(dict(status="TIMEOUT", action="dkg"))); sys.exit(2)
 if step.startswith("sleep"):
@@ -184,6 +188,19 @@ def test_review_required_asks_a_human_instead_of_spinning(home):
     assert events(home)[0]["reason"] == "dkg: DKG_REVIEW_REQUIRED"
 
 
+def test_transient_error_with_exit_2_is_a_restart_not_a_human_call(home):
+    (home / "plan").write_text("crash2\ndone")
+    assert run(home, "dkg").returncode == 0
+    assert [e["verdict"] for e in events(home)] == ["RESTARTED", "DKG_COMPLETE"]
+    assert events(home)[0]["reason"] == "dkg: ValueError"
+
+
+def test_recovery_stop_asks_a_human(home):
+    (home / "plan").write_text("recovery\ndone")
+    assert run(home, "dkg").returncode == 0
+    assert [e["verdict"] for e in events(home)] == ["NEEDS_HUMAN", "DKG_COMPLETE"]
+
+
 def test_flow_timeout_is_a_plain_restart(home):
     (home / "plan").write_text("timeout\ndone")
     assert run(home, "dkg").returncode == 0
@@ -295,6 +312,11 @@ def test_install_without_service_manager_stops_manual_loop_and_supervises(home):
         again = subprocess.run(["bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), "install"],
                                env=env(home), capture_output=True, text=True, timeout=30)
         assert again.stdout.count("надзор уже работает") == 4
+        # A newer supervisor script replaces the running supervisors (their children are adopted).
+        run_sh = home / "satfi-sdk/tools/satoshifi-run.sh"
+        run_sh.write_text(run_sh.read_text() + "\n# upgrade\n")
+        third = subprocess.run(["bash", str(run_sh), "install"], env=env(home), capture_output=True, text=True, timeout=60)
+        assert third.stdout.count("надзор запущен") == 4, third.stdout
     finally:
         loop.kill()  # the fixture stops every process started under this home
 
