@@ -132,6 +132,24 @@ def test_child_gets_mainnet_limits_and_the_rpc_from_its_file(home):
     assert argv[argv.index("--bitcoin-rpc") + 1] == "http://127.0.0.1:8399"
 
 
+def test_sign_role_runs_the_autosigner_with_limits_and_custodian_journal(home):
+    shutil.copy(ROOT / "tools" / "satoshifi_autosign.py", home / "satfi-sdk/tools/satoshifi_autosign.py")
+    sup = spawn(home, "sign")
+    try:
+        assert wait_for(lambda: alive(str(home / "satfi-sdk/tools/satoshifi_autosign.py")))
+        pid = subprocess.run(["pgrep", "-f", str(home / "satfi-sdk/tools/satoshifi_autosign.py")],
+                             capture_output=True, text=True).stdout.split()[0]
+        argv = Path("/proc/%s/cmdline" % pid).read_bytes().decode().split("\0")
+        environ = Path("/proc/%s/environ" % pid).read_bytes().decode().split("\0")
+        assert "SATOSHIFI_MAX_TX_GAS=16777216" in environ
+        assert argv[argv.index("--custodian-state") + 1] == str(home / ".satoshifi/custodian.sqlite")
+        assert argv[argv.index("--rpc-file") + 1] == str(home / ".satoshifi/evm-rpc.url")
+        assert SECRET_RPC not in argv  # the autosigner reads the URL from its file
+    finally:
+        sup.send_signal(signal.SIGTERM)
+        sup.wait(timeout=10)
+
+
 def test_rpc_secret_never_reaches_supervisor_logs_or_events(home):
     (home / "plan").write_text("crash\ndone")
     run(home, "dkg")
@@ -223,7 +241,7 @@ def unit(home, role, os_name):
                           env=env(home), capture_output=True, text=True)
 
 
-@pytest.mark.parametrize("role", ["shim", "report", "dkg"])
+@pytest.mark.parametrize("role", ["shim", "report", "dkg", "sign"])
 def test_launchd_definition(home, role):
     out = unit(home, role, "Darwin")
     assert out.returncode == 0
@@ -234,7 +252,7 @@ def test_launchd_definition(home, role):
     assert plist["AbandonProcessGroup"] is True  # a reload never kills the ceremony process
 
 
-@pytest.mark.parametrize("role", ["shim", "report", "dkg"])
+@pytest.mark.parametrize("role", ["shim", "report", "dkg", "sign"])
 def test_systemd_definition(home, role):
     out = unit(home, role, "Linux")
     assert out.returncode == 0
@@ -263,10 +281,10 @@ def test_install_without_service_manager_stops_manual_loop_and_supervises(home):
         assert "Ручной цикл перезапуска остановлен" in out.stdout
         assert loop.wait(timeout=5) is not None
         assert "WSL без systemd" in out.stdout
-        for role in ("shim", "report", "dkg"):
+        for role in ("shim", "report", "dkg", "sign"):
             assert wait_for(lambda r=role: alive("%s %s" % (home / "satfi-sdk/tools/satoshifi-run.sh", r)))
         again = subprocess.run(["bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), "install"],
                                env=env(home), capture_output=True, text=True, timeout=30)
-        assert again.stdout.count("надзор уже работает") == 3
+        assert again.stdout.count("надзор уже работает") == 4
     finally:
         loop.kill()  # the fixture stops every process started under this home

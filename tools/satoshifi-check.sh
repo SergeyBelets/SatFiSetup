@@ -12,7 +12,7 @@ for p in "btc_rpc_shim.py --upstream:Bitcoin-прокси" "satoshifi_api.py rep
 done
 if [ -d "$H/run" ]; then
   now=$(date +%s)
-  for role in shim report dkg; do
+  for role in shim report dkg sign; do
     starts=$(awk -v edge=$((now - 86400)) '$1 > edge' "$H/run/$role.starts" 2>/dev/null | wc -l | tr -d ' ')
     if pgrep -f "satoshifi-run.sh $role" >/dev/null; then state="✔ надзор $role работает"
     elif [ "$role" = dkg ] && [ -f "$H/run/dkg.complete" ]; then state="✔ надзор $role завершён"
@@ -20,6 +20,7 @@ if [ -d "$H/run" ]; then
     echo "  $state, запусков за сутки: ${starts:-0}"
   done
   [ -f "$H/run/dkg.log" ] && { echo "  Последние события надзора:"; tail -n 3 "$H/run/dkg.log" | cut -c1-160 | sed 's/^/    /'; }
+  [ -f "$H/sign.log" ] && { echo "  Автоподпись, последние строки:"; tail -n 3 "$H/sign.log" | cut -c1-200 | sed 's/^/    /'; }
 fi
 if [ -f "$H/identity.json" ] && [ -f "$H/evm-rpc.url" ]; then
   "$PY" - "$H/identity.json" "$H/evm-rpc.url" <<'PY'

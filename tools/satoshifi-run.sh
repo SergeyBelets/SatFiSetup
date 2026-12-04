@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SatoshiFi custodian supervisor (macOS bash 3.2 compatible).
 #
-#   satoshifi-run.sh shim|report|dkg   keep one process alive: restart it after a crash, adopt an
+#   satoshifi-run.sh shim|report|dkg|sign  keep one process alive: restart it after a crash, adopt an
 #                                      instance started earlier, report restarts to the bot
 #   satoshifi-run.sh install           register the three supervisors with launchd (macOS) or
 #                                      systemd --user (Linux) so they also survive a reboot
@@ -21,7 +21,7 @@ FS="$SDK/signer-agent/.venv/bin/frost-signer"
 CONF="$SDK/tools/satoshifi-start.json"
 SELF="$SDK/tools/satoshifi-run.sh"
 RUN="$H/run"
-ROLES="shim report dkg"
+ROLES="shim report dkg sign"
 LABEL="online.btcyield.satoshifi"
 
 cfg() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$CONF" "$1"; }
@@ -31,6 +31,7 @@ pattern() {
     shim)   echo "btc_rpc_shim.py --upstream" ;;
     report) echo "satoshifi_api.py report" ;;
     dkg)    echo "flow dkg --board" ;;
+    sign)   echo "satoshifi_autosign.py --board" ;;
     *)      return 1 ;;
   esac
 }
@@ -38,6 +39,7 @@ pattern() {
 output_file() {
   case "$1" in
     shim) echo "$H/btc_rpc_shim.log" ;; report) echo "$H/report.log" ;; dkg) echo "$H/dkg.log" ;;
+    sign) echo "$H/sign.log" ;;
   esac
 }
 
@@ -183,7 +185,7 @@ command_for() {
       CMD=("$PY" "$SDK/tools/btc_rpc_shim.py" --upstream "$(cfg bitcoin_upstream)" --port "$(cfg bitcoin_shim_port)") ;;
     report)
       CMD=("$PY" "$SDK/tools/satoshifi_api.py" report --config "$H/report.json") ;;
-    dkg)
+    dkg|sign)
       # Mainnet transaction limits; without them every DKG transaction fails with BUDGET_REQUIRED.
       SATOSHIFI_MAX_FEE_PER_GAS_WEI="$(cfg max_fee_per_gas_wei)" || return 1
       SATOSHIFI_MAX_PRIORITY_FEE_PER_GAS_WEI="$(cfg max_priority_fee_per_gas_wei)" || return 1
@@ -191,6 +193,17 @@ command_for() {
       export SATOSHIFI_MAX_FEE_PER_GAS_WEI SATOSHIFI_MAX_PRIORITY_FEE_PER_GAS_WEI SATOSHIFI_MAX_TX_GAS
       local board; board=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['board'])" "$H/invitation.json") || return 1
       # The RPC URL is read at every start, so a replaced key takes effect after the next restart.
+      if [ "$ROLE" = sign ]; then
+        # Signs every intent of this board that sign-evm accepts; see satoshifi_autosign.py for the policy.
+        CMD=("$PY" "$SDK/tools/satoshifi_autosign.py" --board "$board" --rpc-file "$H/evm-rpc.url"
+             --identity-file "$H/identity.json" --directory "$H/participant" --frost-signer "$FS"
+             --bitcoin-rpc "http://127.0.0.1:$(cfg bitcoin_shim_port)" --bitcoin-cookie "$H/btc-rpc.cookie"
+             --progress "$RUN/sign-progress.json" --confirmations "$(cfg autosign_confirmations)"
+             --interval "$(cfg autosign_interval_s)" --value-error-limit "$(cfg autosign_value_error_limit)"
+             --custodian-state "$H/custodian.sqlite"
+             --api "$SDK/tools/satoshifi_api.py" --event-config "$H/report.json")
+        return 0
+      fi
       CMD=("$FS" flow dkg --board "$board" --rpc "$(cat "$H/evm-rpc.url")" --identity-file "$H/identity.json"
            --directory "$H/participant" --bitcoin-rpc "http://127.0.0.1:$(cfg bitcoin_shim_port)"
            --bitcoin-cookie "$H/btc-rpc.cookie" --interval 15 --timeout 604800) ;;
@@ -245,6 +258,6 @@ supervise() {
 case "${1:-}" in
   install) install ;;
   unit)    unit "${2:-}" "${3:-}" ;;
-  shim|report|dkg) ROLE="$1"; supervise ;;
-  *) echo "usage: satoshifi-run.sh shim|report|dkg|install|unit ROLE OS" >&2; exit 2 ;;
+  shim|report|dkg|sign) ROLE="$1"; supervise ;;
+  *) echo "usage: satoshifi-run.sh shim|report|dkg|sign|install|unit ROLE OS" >&2; exit 2 ;;
 esac
