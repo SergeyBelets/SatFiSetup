@@ -396,12 +396,12 @@ BOARD=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['board'])" 
 say "12. Церемония создания ключей"
 if pgrep -f "flow dkg --board $BOARD" >/dev/null; then
   ok "Церемония уже идёт (лог: $H/dkg.log)"
-else
-  (detach "$FS" flow dkg --board "$BOARD" --rpc "$RPC" --identity-file "$ID" --directory "$PDIR" \
-     --bitcoin-rpc "http://127.0.0.1:$PORT" --bitcoin-cookie "$COOKIE" --interval 15 --timeout 604800 \
-     >> "$H/dkg.log" 2>&1 &)
-  ok "Церемония запущена в фоне (лог: $H/dkg.log)"
 fi
+# Supervisors restart the Bitcoin proxy, the bot reporter and the ceremony after a crash or a
+# reboot; a process that is already running is adopted, not restarted.
+echo "   Сервисы надзора (перезапуск после сбоя и перезагрузки):"
+bash "$SDK/tools/satoshifi-run.sh" install || die "Сервисы надзора не установились — пришлите этот экран оператору." 10
+ok "Церемония идёт под надзором (лог: $H/dkg.log)"
 echo
 echo "   Оставьте компьютер включённым. Проверка в любой момент: bash ~/satfi-sdk/tools/satoshifi-check.sh"
-echo "   После перезагрузки запустите эту же команду — скрипт продолжит с того же места."
+echo "   После перезагрузки ничего запускать не нужно — сервисы поднимутся сами."

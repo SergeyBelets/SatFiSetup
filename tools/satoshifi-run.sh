@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# SatoshiFi custodian supervisor (macOS bash 3.2 compatible).
+#
+#   satoshifi-run.sh shim|report|dkg   keep one process alive: restart it after a crash, adopt an
+#                                      instance started earlier, report restarts to the bot
+#   satoshifi-run.sh install           register the three supervisors with launchd (macOS) or
+#                                      systemd --user (Linux) so they also survive a reboot
+#   satoshifi-run.sh unit ROLE OS      print the service definition (Darwin|Linux) without installing
+#
+# The supervisor never kills its child. Stopping or reloading a service leaves the running process
+# in place and the next supervisor adopts it, so a reinstall never interrupts a ceremony step, and
+# two instances of one process never run at the same time.
+set -o pipefail
+export PATH="/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+
+SDK="$HOME/satfi-sdk"
+H="$HOME/.satoshifi"
+PY="$SDK/signer-agent/.venv/bin/python"
+FS="$SDK/signer-agent/.venv/bin/frost-signer"
+CONF="$SDK/tools/satoshifi-start.json"
+SELF="$SDK/tools/satoshifi-run.sh"
+RUN="$H/run"
+ROLES="shim report dkg"
+LABEL="online.btcyield.satoshifi"
+
+cfg() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$CONF" "$1"; }
+
+pattern() {
+  case "$1" in
+    shim)   echo "btc_rpc_shim.py --upstream" ;;
+    report) echo "satoshifi_api.py report" ;;
+    dkg)    echo "flow dkg --board" ;;
+    *)      return 1 ;;
+  esac
+}
+
+output_file() {
+  case "$1" in
+    shim) echo "$H/btc_rpc_shim.log" ;; report) echo "$H/report.log" ;; dkg) echo "$H/dkg.log" ;;
+  esac
+}
+
+# ------------------------------------------------------------------ service definitions
+unit() {
+  local role="$1" os="$2"
+  pattern "$role" >/dev/null || { echo "unknown role: $role" >&2; return 2; }
+  if [ "$os" = Darwin ]; then
+    cat <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL.$role</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>$SELF</string><string>$role</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>AbandonProcessGroup</key><true/>
+  <key>StandardOutPath</key><string>$RUN/$role.service.log</string>
+  <key>StandardErrorPath</key><string>$RUN/$role.service.log</string>
+</dict>
+</plist>
+EOF
+  elif [ "$os" = Linux ]; then
+    cat <<EOF
+[Unit]
+Description=SatoshiFi custodian supervisor ($role)
+After=network-online.target
+
+[Service]
+ExecStart=/bin/bash $SELF $role
+Restart=on-failure
+RestartSec=30
+KillMode=process
+StandardOutput=append:$RUN/$role.service.log
+StandardError=append:$RUN/$role.service.log
+
+[Install]
+WantedBy=default.target
+EOF
+  else
+    echo "unsupported OS: $os" >&2; return 2
+  fi
+}
+
+install() {
+  mkdir -p "$RUN" && chmod 700 "$RUN"
+  # A hand-started restart loop would race the supervisor for the same process: stop the loop
+  # shell only. Its current child keeps running and is adopted below.
+  if pkill -f "F=flow; while true" 2>/dev/null; then echo "   Ручной цикл перезапуска остановлен, процесс передан сервису"; fi
+  local os role file tmp changed
+  os="$(uname -s)"
+  if [ "$os" = Darwin ]; then
+    mkdir -p "$HOME/Library/LaunchAgents"
+    for role in $ROLES; do
+      file="$HOME/Library/LaunchAgents/$LABEL.$role.plist"; tmp="$file.tmp"
+      unit "$role" Darwin > "$tmp" || return 1
+      changed=1; cmp -s "$tmp" "$file" 2>/dev/null && changed=0
+      mv "$tmp" "$file"
+      if launchctl print "gui/$(id -u)/$LABEL.$role" >/dev/null 2>&1; then
+        [ "$changed" = 0 ] && { echo "   ✔ $role: сервис уже работает"; continue; }
+        launchctl bootout "gui/$(id -u)/$LABEL.$role" 2>/dev/null || true
+        sleep 1
+      fi
+      launchctl bootstrap "gui/$(id -u)" "$file" || { echo "   ✘ $role: launchd не принял сервис"; return 1; }
+      echo "   ✔ $role: сервис установлен (перезапуск при сбое и после перезагрузки)"
+    done
+  elif [ "$os" = Linux ] && systemctl --user show-environment >/dev/null 2>&1; then
+    mkdir -p "$HOME/.config/systemd/user"
+    for role in $ROLES; do
+      file="$HOME/.config/systemd/user/satoshifi-$role.service"; tmp="$file.tmp"
+      unit "$role" Linux > "$tmp" || return 1
+      changed=1; cmp -s "$tmp" "$file" 2>/dev/null && changed=0
+      mv "$tmp" "$file"
+      systemctl --user daemon-reload
+      if systemctl --user is-active --quiet "satoshifi-$role" && [ "$changed" = 0 ]; then
+        echo "   ✔ $role: сервис уже работает"; continue
+      fi
+      systemctl --user enable --quiet "satoshifi-$role"
+      systemctl --user restart "satoshifi-$role" || { echo "   ✘ $role: systemd не запустил сервис"; return 1; }
+      echo "   ✔ $role: сервис установлен (перезапуск при сбое и после перезагрузки)"
+    done
+    loginctl enable-linger "$USER" 2>/dev/null \
+      || echo "   ! Без 'loginctl enable-linger $USER' сервисы остановятся после выхода из системы"
+  else
+    # No user service manager (e.g. WSL2 without systemd): the supervisors still restart crashed
+    # processes, but nothing restarts them after a reboot. Said explicitly, not hidden.
+    for role in $ROLES; do
+      if pgrep -f "satoshifi-run.sh $role" >/dev/null; then echo "   ✔ $role: надзор уже работает"; continue; fi
+      if command -v setsid >/dev/null 2>&1; then (setsid nohup /bin/bash "$SELF" "$role" >> "$RUN/$role.service.log" 2>&1 &)
+      else (nohup /bin/bash "$SELF" "$role" >> "$RUN/$role.service.log" 2>&1 &); fi
+      echo "   ✔ $role: надзор запущен"
+    done
+    echo "   ! Менеджера сервисов нет (WSL без systemd): после перезагрузки запустите эту же команду снова."
+  fi
+}
+
+# ------------------------------------------------------------------ supervision
+log() { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$RUN/$ROLE.log"; }
+nap() { sleep "$1" & wait $!; }  # interruptible: a stop signal is handled at once, not after the sleep
+
+event() {  # verdict, reason; delivery failures are logged, never fatal
+  local verdict="$1" reason="$2"
+  "$PY" "$SDK/tools/satoshifi_api.py" event --config "$H/report.json" --kind watchdog \
+    --verdict "$verdict" --reason "$reason" --dedup-key "watchdog:$ROLE:$verdict" >> "$RUN/$ROLE.log" 2>&1 \
+    || log "event $verdict not delivered"
+}
+
+last_code() {  # error code of the last JSON line the child printed
+  tail -n 1 "$OUT" 2>/dev/null | "$PY" -c "
+import json,sys
+try:
+    d=json.loads(sys.stdin.read()); print(d.get('code') or d.get('status') or 'UNKNOWN')
+except Exception:
+    print('UNKNOWN')"
+}
+
+recent_starts() {
+  local now; now=$(date +%s)
+  awk -v edge=$((now - CRASH_WINDOW)) '$1 > edge' "$RUN/$ROLE.starts" 2>/dev/null | wc -l | tr -d ' '
+}
+
+lock() {
+  local dir="$RUN/$ROLE.lock" pid
+  if ! mkdir "$dir" 2>/dev/null; then
+    pid=$(cat "$dir/pid" 2>/dev/null)
+    if [ -n "$pid" ] && ps -p "$pid" -o command= 2>/dev/null | grep -q "satoshifi-run.sh $ROLE"; then
+      echo "already supervised by pid $pid"; exit 0
+    fi
+    rm -rf "$dir"; mkdir "$dir" || exit 1
+  fi
+  echo $$ > "$dir/pid"
+  trap 'rm -rf "$RUN/$ROLE.lock"' EXIT
+  # Stopping the supervisor leaves the child running; the next supervisor adopts it.
+  trap 'log "supervisor stopped, child left running"; exit 0' TERM INT HUP
+}
+
+command_for() {
+  case "$ROLE" in
+    shim)
+      CMD=("$PY" "$SDK/tools/btc_rpc_shim.py" --upstream "$(cfg bitcoin_upstream)" --port "$(cfg bitcoin_shim_port)") ;;
+    report)
+      CMD=("$PY" "$SDK/tools/satoshifi_api.py" report --config "$H/report.json") ;;
+    dkg)
+      # Mainnet transaction limits; without them every DKG transaction fails with BUDGET_REQUIRED.
+      SATOSHIFI_MAX_FEE_PER_GAS_WEI="$(cfg max_fee_per_gas_wei)" || return 1
+      SATOSHIFI_MAX_PRIORITY_FEE_PER_GAS_WEI="$(cfg max_priority_fee_per_gas_wei)" || return 1
+      SATOSHIFI_MAX_TX_GAS="$(cfg max_tx_gas)" || return 1
+      export SATOSHIFI_MAX_FEE_PER_GAS_WEI SATOSHIFI_MAX_PRIORITY_FEE_PER_GAS_WEI SATOSHIFI_MAX_TX_GAS
+      local board; board=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['board'])" "$H/invitation.json") || return 1
+      # The RPC URL is read at every start, so a replaced key takes effect after the next restart.
+      CMD=("$FS" flow dkg --board "$board" --rpc "$(cat "$H/evm-rpc.url")" --identity-file "$H/identity.json"
+           --directory "$H/participant" --bitcoin-rpc "http://127.0.0.1:$(cfg bitcoin_shim_port)"
+           --bitcoin-cookie "$H/btc-rpc.cookie" --interval 15 --timeout 604800) ;;
+  esac
+}
+
+supervise() {
+  mkdir -p "$RUN" && chmod 700 "$RUN"
+  PATTERN="$(pattern "$ROLE")"; OUT="$(output_file "$ROLE")"
+  RESTART_S=$(cfg supervisor_restart_s); CRASH_WINDOW=$(cfg supervisor_crash_window_s)
+  CRASH_LIMIT=$(cfg supervisor_crash_limit); BACKOFF_S=$(cfg supervisor_backoff_s)
+  REVIEW_S=$(cfg supervisor_review_s); ADOPT_S=$(cfg supervisor_adopt_poll_s)
+  lock
+  [ "$(uname -s)" = Darwin ] && [ "$ROLE" = dkg ] && { caffeinate -is -w $$ & }
+  rm -f "$RUN/$ROLE.complete"
+  log "supervisor started (pid $$)"
+  local adopted=0 rc code n
+  while true; do
+    if pgrep -f "$PATTERN" >/dev/null; then
+      [ "$adopted" = 1 ] || { log "adopted running instance"; adopted=1; }
+      nap "$ADOPT_S"; continue
+    fi
+    [ "$adopted" = 1 ] && log "adopted instance exited"
+    adopted=0
+    command_for || { log "cannot build command"; event NEEDS_HUMAN "$ROLE: missing start inputs"; nap "$REVIEW_S"; continue; }
+    date +%s >> "$RUN/$ROLE.starts"
+    tail -n 200 "$RUN/$ROLE.starts" > "$RUN/$ROLE.starts.tmp" && mv "$RUN/$ROLE.starts.tmp" "$RUN/$ROLE.starts"
+    "${CMD[@]}" >> "$OUT" 2>&1 &
+    wait $!; rc=$?
+    code=$(last_code)
+    log "exit $rc ($code)"
+    if [ "$ROLE" = dkg ] && [ "$rc" = 0 ]; then
+      date +%s > "$RUN/$ROLE.complete"
+      event DKG_COMPLETE "dkg: all ceremonies active"
+      log "ceremony complete, supervisor exits"; exit 0
+    fi
+    if [ "$ROLE" = dkg ] && [ "$rc" = 2 ] && [ "$code" != TIMEOUT ]; then
+      event NEEDS_HUMAN "dkg: $code"
+      nap "$REVIEW_S"; continue
+    fi
+    n=$(recent_starts)
+    if [ "$n" -ge "$CRASH_LIMIT" ]; then
+      event CRASH_LOOP "$ROLE: $n starts in $((CRASH_WINDOW / 60)) min, last $code"
+      nap "$BACKOFF_S"
+    else
+      event RESTARTED "$ROLE: $code"
+      nap "$RESTART_S"
+    fi
+  done
+}
+
+case "${1:-}" in
+  install) install ;;
+  unit)    unit "${2:-}" "${3:-}" ;;
+  shim|report|dkg) ROLE="$1"; supervise ;;
+  *) echo "usage: satoshifi-run.sh shim|report|dkg|install|unit ROLE OS" >&2; exit 2 ;;
+esac

@@ -1,0 +1,272 @@
+"""tools/satoshifi-run.sh: the real script against a throwaway home with stand-in SDK programs."""
+import json
+import os
+import plistlib
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SECRET_RPC = "https://eth-mainnet.example/v2/SECRET-KEY-123"
+
+FROST = r'''#!PYTHON
+import json, os, sys, time
+home = os.environ["HOME"]
+with open(home + "/calls.jsonl", "a") as f:
+    f.write(json.dumps(dict(argv=sys.argv[1:], env={k: v for k, v in os.environ.items()
+                                                     if k.startswith("SATOSHIFI_MAX")})) + "\n")
+plan = open(home + "/plan").read().split("\n")
+step, rest = plan[0], plan[1:]
+open(home + "/plan", "w").write("\n".join(rest))
+if step == "done":
+    print(json.dumps(dict(status="ACTIVE"))); sys.exit(0)
+if step == "review":
+    print(json.dumps(dict(status="DKG_REVIEW_REQUIRED"))); sys.exit(2)
+if step == "timeout":
+    print(json.dumps(dict(status="TIMEOUT", action="dkg"))); sys.exit(2)
+if step.startswith("sleep"):
+    time.sleep(float(step.split()[1]))
+print(json.dumps(dict(status="ERROR", code="ValueError", message="x"))); sys.exit(1)
+'''
+
+API = r'''import json, os, sys, time
+if sys.argv[1] == "report":
+    time.sleep(3600)
+with open(os.environ["HOME"] + "/events.jsonl", "a") as f:
+    a = sys.argv
+    f.write(json.dumps(dict(verdict=a[a.index("--verdict") + 1], reason=a[a.index("--reason") + 1],
+                            dedup=a[a.index("--dedup-key") + 1])) + "\n")
+'''
+
+SHIM = "import time\ntime.sleep(3600)\n"
+
+
+@pytest.fixture
+def home(tmp_path):
+    sdk = tmp_path / "satfi-sdk"
+    (sdk / "tools").mkdir(parents=True)
+    venv = sdk / "signer-agent" / ".venv" / "bin"
+    venv.mkdir(parents=True)
+    os.symlink(sys.executable, venv / "python")
+    frost = venv / "frost-signer"
+    frost.write_text(FROST.replace("PYTHON", sys.executable))
+    frost.chmod(0o755)
+    shutil.copy(ROOT / "tools" / "satoshifi-run.sh", sdk / "tools" / "satoshifi-run.sh")
+    config = json.loads((ROOT / "tools" / "satoshifi-start.json").read_text())
+    config.update(supervisor_restart_s=1, supervisor_crash_window_s=600, supervisor_crash_limit=3,
+                  supervisor_backoff_s=1, supervisor_review_s=1, supervisor_adopt_poll_s=1)
+    (sdk / "tools" / "satoshifi-start.json").write_text(json.dumps(config))
+    (sdk / "tools" / "satoshifi_api.py").write_text(API)
+    (sdk / "tools" / "btc_rpc_shim.py").write_text(SHIM)
+    h = tmp_path / ".satoshifi"
+    h.mkdir(mode=0o700)
+    (h / "invitation.json").write_text(json.dumps(dict(board="0xE762d9a41aA1A2C8651590aB632de74e1f052C71")))
+    (h / "evm-rpc.url").write_text(SECRET_RPC + "\n")
+    (h / "report.json").write_text("{}")
+    yield tmp_path
+    subprocess.run(["pkill", "-f", str(tmp_path)], check=False)
+
+
+def env(home):
+    return dict(os.environ, HOME=str(home))
+
+
+def run(home, role, timeout=30):
+    return subprocess.run(["bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), role],
+                          env=env(home), capture_output=True, text=True, timeout=timeout)
+
+
+def spawn(home, role):
+    return subprocess.Popen(["bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), role],
+                            env=env(home), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def events(home):
+    p = home / "events.jsonl"
+    return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+
+def calls(home):
+    p = home / "calls.jsonl"
+    return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+
+def wait_for(predicate, seconds=15):
+    end = time.time() + seconds
+    while time.time() < end:
+        if predicate():
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def alive(pattern):
+    return subprocess.run(["pgrep", "-f", pattern], capture_output=True).returncode == 0
+
+
+def test_crash_is_restarted_and_completion_stops_the_supervisor(home):
+    (home / "plan").write_text("crash\ndone")
+    result = run(home, "dkg")
+    assert result.returncode == 0
+    assert [e["verdict"] for e in events(home)] == ["RESTARTED", "DKG_COMPLETE"]
+    assert events(home)[0]["reason"] == "dkg: ValueError"
+    assert (home / ".satoshifi/run/dkg.complete").exists()
+    assert len((home / ".satoshifi/run/dkg.starts").read_text().split()) == 2
+
+
+def test_child_gets_mainnet_limits_and_the_rpc_from_its_file(home):
+    (home / "plan").write_text("done")
+    assert run(home, "dkg").returncode == 0
+    call = calls(home)[0]
+    assert call["env"] == {"SATOSHIFI_MAX_FEE_PER_GAS_WEI": "1000000000",
+                           "SATOSHIFI_MAX_PRIORITY_FEE_PER_GAS_WEI": "10000000",
+                           "SATOSHIFI_MAX_TX_GAS": "16777216"}
+    argv = call["argv"]
+    assert argv[:3] == ["flow", "dkg", "--board"]
+    assert argv[argv.index("--rpc") + 1] == SECRET_RPC
+    assert argv[argv.index("--bitcoin-rpc") + 1] == "http://127.0.0.1:8399"
+
+
+def test_rpc_secret_never_reaches_supervisor_logs_or_events(home):
+    (home / "plan").write_text("crash\ndone")
+    run(home, "dkg")
+    for path in (home / ".satoshifi/run").iterdir():
+        assert "SECRET-KEY" not in path.read_text(errors="replace")
+    assert "SECRET-KEY" not in json.dumps(events(home))
+
+
+def test_crash_loop_is_reported_once_the_limit_is_reached(home):
+    (home / "plan").write_text("crash\ncrash\ncrash\ncrash\ndone")
+    assert run(home, "dkg").returncode == 0
+    verdicts = [e["verdict"] for e in events(home)]
+    assert verdicts[:2] == ["RESTARTED", "RESTARTED"]
+    assert "CRASH_LOOP" in verdicts and verdicts[-1] == "DKG_COMPLETE"
+    loop = next(e for e in events(home) if e["verdict"] == "CRASH_LOOP")
+    assert loop["reason"].startswith("dkg: 3 starts in 10 min") and loop["dedup"] == "watchdog:dkg:CRASH_LOOP"
+
+
+def test_review_required_asks_a_human_instead_of_spinning(home):
+    (home / "plan").write_text("review\ndone")
+    assert run(home, "dkg").returncode == 0
+    assert [e["verdict"] for e in events(home)] == ["NEEDS_HUMAN", "DKG_COMPLETE"]
+    assert events(home)[0]["reason"] == "dkg: DKG_REVIEW_REQUIRED"
+
+
+def test_flow_timeout_is_a_plain_restart(home):
+    (home / "plan").write_text("timeout\ndone")
+    assert run(home, "dkg").returncode == 0
+    assert [e["verdict"] for e in events(home)] == ["RESTARTED", "DKG_COMPLETE"]
+
+
+def test_running_instance_is_adopted_not_duplicated(home):
+    (home / "plan").write_text("done")
+    foreign = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(3)", "flow", "dkg", "--board",
+                                str(home)])
+    try:
+        sup = spawn(home, "dkg")
+        time.sleep(1.5)
+        assert calls(home) == []  # nothing started while the earlier instance runs
+        assert sup.wait(timeout=20) == 0
+        assert len(calls(home)) == 1
+        log = (home / ".satoshifi/run/dkg.log").read_text()
+        assert "adopted running instance" in log and "adopted instance exited" in log
+    finally:
+        foreign.kill()
+
+
+def test_second_supervisor_exits_and_stopping_leaves_the_child_running(home):
+    sup = spawn(home, "shim")
+    try:
+        assert wait_for(lambda: alive(str(home / "satfi-sdk/tools/btc_rpc_shim.py")))
+        second = run(home, "shim")
+        assert second.returncode == 0 and "already supervised" in second.stdout
+        sup.send_signal(signal.SIGTERM)
+        assert sup.wait(timeout=10) == 0
+        assert alive(str(home / "satfi-sdk/tools/btc_rpc_shim.py"))
+        assert not (home / ".satoshifi/run/shim.lock").exists()
+        # A new supervisor adopts the surviving process.
+        again = spawn(home, "shim")
+        assert wait_for(lambda: "adopted running instance" in
+                        (home / ".satoshifi/run/shim.log").read_text())
+        again.send_signal(signal.SIGTERM)
+        again.wait(timeout=10)
+    finally:
+        sup.kill()
+
+
+def test_stale_lock_from_a_dead_supervisor_is_taken_over(home):
+    lock = home / ".satoshifi/run/dkg.lock"
+    lock.mkdir(parents=True)
+    (lock / "pid").write_text("999999")
+    (home / "plan").write_text("done")
+    assert run(home, "dkg").returncode == 0
+
+
+def test_missing_invitation_asks_a_human(home):
+    (home / ".satoshifi/invitation.json").unlink()
+    sup = spawn(home, "dkg")
+    try:
+        assert wait_for(lambda: any(e["verdict"] == "NEEDS_HUMAN" for e in events(home)))
+        assert calls(home) == []
+    finally:
+        sup.send_signal(signal.SIGTERM)
+        sup.wait(timeout=10)
+
+
+def unit(home, role, os_name):
+    return subprocess.run(["bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), "unit", role, os_name],
+                          env=env(home), capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("role", ["shim", "report", "dkg"])
+def test_launchd_definition(home, role):
+    out = unit(home, role, "Darwin")
+    assert out.returncode == 0
+    plist = plistlib.loads(out.stdout.encode())
+    assert plist["Label"] == "online.btcyield.satoshifi." + role
+    assert plist["ProgramArguments"] == ["/bin/bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), role]
+    assert plist["RunAtLoad"] is True and plist["KeepAlive"] == {"SuccessfulExit": False}
+    assert plist["AbandonProcessGroup"] is True  # a reload never kills the ceremony process
+
+
+@pytest.mark.parametrize("role", ["shim", "report", "dkg"])
+def test_systemd_definition(home, role):
+    out = unit(home, role, "Linux")
+    assert out.returncode == 0
+    text = out.stdout
+    assert "ExecStart=/bin/bash %s %s" % (home / "satfi-sdk/tools/satoshifi-run.sh", role) in text
+    assert "Restart=on-failure" in text and "KillMode=process" in text
+    assert "SECRET" not in text
+
+
+def test_unknown_role_and_os_are_rejected(home):
+    assert unit(home, "miner", "Linux").returncode == 2
+    assert unit(home, "dkg", "Windows").returncode == 2
+    assert run(home, "bogus").returncode == 2
+
+
+@pytest.mark.skipif(subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True).returncode == 0
+                    if shutil.which("systemctl") else False, reason="host has a user service manager")
+@pytest.mark.skipif(sys.platform == "darwin", reason="launchd path")
+def test_install_without_service_manager_stops_manual_loop_and_supervises(home):
+    loop = subprocess.Popen(["bash", "-c", "F=flow; while true; do sleep 1; done; : %s" % home])
+    (home / "plan").write_text("sleep 30\ndone")
+    out = subprocess.run(["bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), "install"],
+                         env=env(home), capture_output=True, text=True, timeout=30)
+    try:
+        assert out.returncode == 0, out.stdout + out.stderr
+        assert "Ручной цикл перезапуска остановлен" in out.stdout
+        assert loop.wait(timeout=5) is not None
+        assert "WSL без systemd" in out.stdout
+        for role in ("shim", "report", "dkg"):
+            assert wait_for(lambda r=role: alive("%s %s" % (home / "satfi-sdk/tools/satoshifi-run.sh", r)))
+        again = subprocess.run(["bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), "install"],
+                               env=env(home), capture_output=True, text=True, timeout=30)
+        assert again.stdout.count("надзор уже работает") == 3
+    finally:
+        loop.kill()  # the fixture stops every process started under this home
