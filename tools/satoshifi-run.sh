@@ -3,7 +3,7 @@
 # SatoshiFi custodian supervisor (macOS bash 3.2 compatible).
 #
 #   satoshifi-run.sh router|shim|report|dkg|sign  keep one process alive: restart it after a crash, adopt an
-#                                      instance started earlier, report restarts to the bot
+#                                      instance started earlier, report crash loops to the bot
 #   satoshifi-run.sh install           register the three supervisors with launchd (macOS) or
 #                                      systemd --user (Linux) so they also survive a reboot
 #   satoshifi-run.sh stop ROLE...      stop supervisors and their processes (explicit stop)
@@ -314,7 +314,9 @@ supervise() {
       event CRASH_LOOP "$ROLE: $n starts in $((CRASH_WINDOW / 60)) min, last $code"
       nap "$BACKOFF_S"
     else
-      event RESTARTED "$ROLE: $code"
+      # A single restart after a transient error is routine: logged, not sent to the chat. The chat
+      # hears about restarts only when they pile up (CRASH_LOOP) or a person is needed.
+      log "restart after $code"
       nap "$RESTART_S"
     fi
   done

@@ -118,8 +118,8 @@ def test_crash_is_restarted_and_completion_stops_the_supervisor(home):
     (home / "plan").write_text("crash\ndone")
     result = run(home, "dkg")
     assert result.returncode == 0
-    assert [e["verdict"] for e in events(home)] == ["RESTARTED", "DKG_COMPLETE"]
-    assert events(home)[0]["reason"] == "dkg: ValueError"
+    assert [e["verdict"] for e in events(home)] == ["DKG_COMPLETE"]  # a single restart is not chat news
+    assert "restart after ValueError" in (home / ".satoshifi/run/dkg.log").read_text()
     assert (home / ".satoshifi/run/dkg.complete").exists()
     assert len((home / ".satoshifi/run/dkg.starts").read_text().split()) == 2
 
@@ -178,7 +178,7 @@ def test_crash_loop_is_reported_once_the_limit_is_reached(home):
     (home / "plan").write_text("crash\ncrash\ncrash\ncrash\ndone")
     assert run(home, "dkg").returncode == 0
     verdicts = [e["verdict"] for e in events(home)]
-    assert verdicts[:2] == ["RESTARTED", "RESTARTED"]
+    assert "RESTARTED" not in verdicts
     assert "CRASH_LOOP" in verdicts and verdicts[-1] == "DKG_COMPLETE"
     loop = next(e for e in events(home) if e["verdict"] == "CRASH_LOOP")
     assert loop["reason"].startswith("dkg: 3 starts in 10 min") and loop["dedup"] == "watchdog:dkg:CRASH_LOOP"
@@ -194,8 +194,7 @@ def test_review_required_asks_a_human_instead_of_spinning(home):
 def test_transient_error_with_exit_2_is_a_restart_not_a_human_call(home):
     (home / "plan").write_text("crash2\ndone")
     assert run(home, "dkg").returncode == 0
-    assert [e["verdict"] for e in events(home)] == ["RESTARTED", "DKG_COMPLETE"]
-    assert events(home)[0]["reason"] == "dkg: ValueError"
+    assert [e["verdict"] for e in events(home)] == ["DKG_COMPLETE"]  # no human call, no chat noise
 
 
 def test_recovery_stop_asks_a_human(home):
@@ -207,7 +206,7 @@ def test_recovery_stop_asks_a_human(home):
 def test_flow_timeout_is_a_plain_restart(home):
     (home / "plan").write_text("timeout\ndone")
     assert run(home, "dkg").returncode == 0
-    assert [e["verdict"] for e in events(home)] == ["RESTARTED", "DKG_COMPLETE"]
+    assert [e["verdict"] for e in events(home)] == ["DKG_COMPLETE"]
 
 
 def test_running_instance_is_adopted_not_duplicated(home):
