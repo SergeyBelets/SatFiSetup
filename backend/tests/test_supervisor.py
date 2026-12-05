@@ -67,6 +67,7 @@ def home(tmp_path):
     (sdk / "tools" / "satoshifi-start.json").write_text(json.dumps(config))
     (sdk / "tools" / "satoshifi_api.py").write_text(API)
     (sdk / "tools" / "btc_rpc_shim.py").write_text(SHIM)
+    (sdk / "tools" / "evm_rpc_router.py").write_text(SHIM)
     h = tmp_path / ".satoshifi"
     h.mkdir(mode=0o700)
     (h / "invitation.json").write_text(json.dumps(dict(board=config["board"])))  # the release's board
@@ -123,7 +124,7 @@ def test_crash_is_restarted_and_completion_stops_the_supervisor(home):
     assert len((home / ".satoshifi/run/dkg.starts").read_text().split()) == 2
 
 
-def test_child_gets_mainnet_limits_and_the_rpc_from_its_file(home):
+def test_child_gets_mainnet_limits_and_the_local_router(home):
     (home / "plan").write_text("done")
     assert run(home, "dkg").returncode == 0
     call = calls(home)[0]
@@ -132,7 +133,8 @@ def test_child_gets_mainnet_limits_and_the_rpc_from_its_file(home):
                            "SATOSHIFI_MAX_TX_GAS": "16777216"}
     argv = call["argv"]
     assert argv[:3] == ["flow", "dkg", "--board"]
-    assert argv[argv.index("--rpc") + 1] == SECRET_RPC
+    assert argv[argv.index("--rpc") + 1] == "http://127.0.0.1:18545"  # the local router, never the key URL
+    assert SECRET_RPC not in argv
     assert argv[argv.index("--bitcoin-rpc") + 1] == "http://127.0.0.1:8399"
     board = argv[argv.index("--board") + 1].lower()
     assert argv[argv.index("--directory") + 1] == str(home / ".satoshifi/participants" / board)
@@ -154,7 +156,8 @@ def test_sign_role_runs_the_autosigner_with_limits_and_custodian_journal(home):
         environ = Path("/proc/%s/environ" % pid).read_bytes().decode().split("\0")
         assert "SATOSHIFI_MAX_TX_GAS=16777216" in environ
         assert argv[argv.index("--custodian-state") + 1] == str(home / ".satoshifi/custodian.sqlite")
-        assert argv[argv.index("--rpc-file") + 1] == str(home / ".satoshifi/evm-rpc.url")
+        assert argv[argv.index("--rpc-file") + 1] == str(home / ".satoshifi/run/router.url")
+        assert (home / ".satoshifi/run/router.url").read_text() == "http://127.0.0.1:18545\n"
         assert SECRET_RPC not in argv  # the autosigner reads the URL from its file
         assert argv[argv.index("--roles") + 1:argv.index("--roles") + 3] == ["evm_ceremony", "conf_ceremony"]
         assert argv[argv.index("--directory") + 1] == str(pdir)  # one participant directory per board
@@ -223,6 +226,22 @@ def test_running_instance_is_adopted_not_duplicated(home):
         foreign.kill()
 
 
+def test_router_role_reads_the_archive_url_from_its_file(home):
+    sup = spawn(home, "router")
+    try:
+        script = str(home / "satfi-sdk/tools/evm_rpc_router.py")
+        assert wait_for(lambda: alive(script))
+        pid = subprocess.run(["pgrep", "-f", script], capture_output=True, text=True).stdout.split()[0]
+        argv = Path("/proc/%s/cmdline" % pid).read_bytes().decode().split("\0")
+        assert argv[argv.index("--current") + 1] == "https://ethereum-rpc.publicnode.com"
+        assert argv[argv.index("--archive-file") + 1] == str(home / ".satoshifi/evm-rpc.url")
+        assert argv[argv.index("--port") + 1] == "18545"
+        assert SECRET_RPC not in argv
+    finally:
+        sup.send_signal(signal.SIGTERM)
+        sup.wait(timeout=10)
+
+
 def test_second_supervisor_exits_and_stopping_leaves_the_child_running(home):
     sup = spawn(home, "shim")
     try:
@@ -267,7 +286,7 @@ def unit(home, role, os_name):
                           env=env(home), capture_output=True, text=True)
 
 
-@pytest.mark.parametrize("role", ["shim", "report", "dkg", "sign"])
+@pytest.mark.parametrize("role", ["router", "shim", "report", "dkg", "sign"])
 def test_launchd_definition(home, role):
     out = unit(home, role, "Darwin")
     assert out.returncode == 0
@@ -278,7 +297,7 @@ def test_launchd_definition(home, role):
     assert plist["AbandonProcessGroup"] is True  # a reload never kills the ceremony process
 
 
-@pytest.mark.parametrize("role", ["shim", "report", "dkg", "sign"])
+@pytest.mark.parametrize("role", ["router", "shim", "report", "dkg", "sign"])
 def test_systemd_definition(home, role):
     out = unit(home, role, "Linux")
     assert out.returncode == 0
@@ -307,16 +326,16 @@ def test_install_without_service_manager_stops_manual_loop_and_supervises(home):
         assert "Ручной цикл перезапуска остановлен" in out.stdout
         assert loop.wait(timeout=5) is not None
         assert "WSL без systemd" in out.stdout
-        for role in ("shim", "report", "dkg", "sign"):
+        for role in ("router", "shim", "report", "dkg", "sign"):
             assert wait_for(lambda r=role: alive("%s %s" % (home / "satfi-sdk/tools/satoshifi-run.sh", r)))
         again = subprocess.run(["bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), "install"],
                                env=env(home), capture_output=True, text=True, timeout=30)
-        assert again.stdout.count("надзор уже работает") == 4
+        assert again.stdout.count("надзор уже работает") == 5
         # A newer supervisor script replaces the running supervisors (their children are adopted).
         run_sh = home / "satfi-sdk/tools/satoshifi-run.sh"
         run_sh.write_text(run_sh.read_text() + "\n# upgrade\n")
         third = subprocess.run(["bash", str(run_sh), "install"], env=env(home), capture_output=True, text=True, timeout=60)
-        assert third.stdout.count("надзор запущен") == 4, third.stdout
+        assert third.stdout.count("надзор запущен") == 5, third.stdout
     finally:
         loop.kill()  # the fixture stops every process started under this home
 

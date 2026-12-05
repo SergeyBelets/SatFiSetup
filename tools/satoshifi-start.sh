@@ -251,6 +251,29 @@ PY
   mark evm_rpc
 fi
 RPC="$(cat "$RPCF")"
+# Local EVM router: current state, logs, receipts and sending go to a public full node; only state
+# reads pinned to a block go to the archive provider (the key file). Every SDK command below uses it.
+ROUTER="http://127.0.0.1:$(cfg evm_router_port)"
+start_router() {
+  if ! pgrep -f "evm_rpc_router.py --current" >/dev/null; then
+    (detach "$PY" "$SDK/tools/evm_rpc_router.py" --current "$(cfg evm_public_rpc)" --archive-file "$RPCF" \
+       --port "$(cfg evm_router_port)" >> "$H/evm_rpc_router.log" 2>&1 &)
+  fi
+  "$PY" - "$ROUTER" <<'PY' || die "Локальный RPC-роутер не отвечает — пришлите этот экран оператору." 10
+import json, sys, time, urllib.request
+for _ in range(30):
+    try:
+        req = urllib.request.Request(sys.argv[1], json.dumps(dict(jsonrpc="2.0", id=1, method="eth_blockNumber", params=[])).encode(),
+                                     {"content-type": "application/json"})
+        if int(json.loads(urllib.request.urlopen(req, timeout=10).read())["result"], 16) > 0:
+            sys.exit(0)
+    except Exception:
+        pass
+    time.sleep(1)
+sys.exit(1)
+PY
+}
+start_router
 
 # ---------------------------------------------------------------- 8. Bitcoin RPC
 COOKIE="$H/btc-rpc.cookie"; PORT="$(cfg bitcoin_shim_port)"
@@ -322,7 +345,7 @@ if ! done_step bound; then
 fi
 
 # ---------------------------------------------------------------- 10. ETH
-balance() { "$PY" -c "import sys;from web3 import Web3;w=Web3(Web3.HTTPProvider(sys.argv[1]));print(w.eth.get_balance(sys.argv[2]))" "$RPC" "$ME"; }
+balance() { "$PY" -c "import sys;from web3 import Web3;w=Web3(Web3.HTTPProvider(sys.argv[1]));print(w.eth.get_balance(sys.argv[2]))" "$ROUTER" "$ME"; }
 if ! done_step funded; then
   say "10. ETH на рабочий адрес"
   echo "   Рабочий адрес: $ME"
@@ -353,7 +376,7 @@ if ! done_step joined; then
   say "11. Готов, жду приглашения от оператора $OPERATOR"
   # The board is read directly at its address from the release config: invitation() proves the board
   # from its creation transaction, so no log search is needed (free RPC plans limit eth_getLogs).
-  until SATOSHIFI_RPC_URL="$RPC" "$PY" - "$(cfg board)" "$(cfg board_block)" "$OPERATOR" "$DEPLOYMENT" "$INV" <<'PY'
+  until SATOSHIFI_RPC_URL="$ROUTER" "$PY" - "$(cfg board)" "$(cfg board_block)" "$OPERATOR" "$DEPLOYMENT" "$INV" <<'PY'
 import json, os, sys
 from web3 import Web3
 from signer_agent.onchain_transport import invitation
@@ -400,7 +423,7 @@ PY
   [ "$FP" = "$(cfg invitation_fingerprint)" ] \
     || die "Код приглашения $FP не совпадает с релизом — не вступайте, сообщите оператору." 30
   ok "Код приглашения совпал с релизом"
-  "$FS" setup join-chain --board "$BOARD" --rpc "$RPC" \
+  "$FS" setup join-chain --board "$BOARD" --rpc "$ROUTER" \
     --accept-fingerprint "$FP" --identity-file "$ID" --directory "$PDIR" \
     --bitcoin-rpc "http://127.0.0.1:$PORT" --bitcoin-cookie "$COOKIE" --nonce-ledger-dir "$NONCE_DIR"
   mark joined

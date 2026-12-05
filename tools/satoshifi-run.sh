@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SatoshiFi custodian supervisor (macOS bash 3.2 compatible).
 #
-#   satoshifi-run.sh shim|report|dkg|sign  keep one process alive: restart it after a crash, adopt an
+#   satoshifi-run.sh router|shim|report|dkg|sign  keep one process alive: restart it after a crash, adopt an
 #                                      instance started earlier, report restarts to the bot
 #   satoshifi-run.sh install           register the three supervisors with launchd (macOS) or
 #                                      systemd --user (Linux) so they also survive a reboot
@@ -23,13 +23,14 @@ FS="$SDK/signer-agent/.venv/bin/frost-signer"
 CONF="$SDK/tools/satoshifi-start.json"
 SELF="$SDK/tools/satoshifi-run.sh"
 RUN="$H/run"
-ROLES="shim report dkg sign"
+ROLES="router shim report dkg sign"
 LABEL="online.btcyield.satoshifi"
 
 cfg() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$CONF" "$1"; }
 
 pattern() {
   case "$1" in
+    router) echo "evm_rpc_router.py --current" ;;
     shim)   echo "btc_rpc_shim.py --upstream" ;;
     report) echo "satoshifi_api.py report" ;;
     dkg)    echo "flow dkg --board" ;;
@@ -40,6 +41,7 @@ pattern() {
 
 output_file() {
   case "$1" in
+    router) echo "$H/evm_rpc_router.log" ;;
     shim) echo "$H/btc_rpc_shim.log" ;; report) echo "$H/report.log" ;; dkg) echo "$H/dkg.log" ;;
     sign) echo "$H/sign.log" ;;
   esac
@@ -234,6 +236,10 @@ lock() {
 
 command_for() {
   case "$ROLE" in
+    router)
+      # Public full node for current traffic, archive provider (key file, never printed) for pinned state.
+      CMD=("$PY" "$SDK/tools/evm_rpc_router.py" --current "$(cfg evm_public_rpc)" --archive-file "$H/evm-rpc.url"
+           --port "$(cfg evm_router_port)") ;;
     shim)
       CMD=("$PY" "$SDK/tools/btc_rpc_shim.py" --upstream "$(cfg bitcoin_upstream)" --port "$(cfg bitcoin_shim_port)") ;;
     report)
@@ -247,9 +253,11 @@ command_for() {
       local board pdir; board=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['board'])" "$H/invitation.json") || return 1
       pdir="$H/participants/$(printf %s "$board" | tr 'A-F' 'a-f')"
       # The RPC URL is read at every start, so a replaced key takes effect after the next restart.
+      local router; router="http://127.0.0.1:$(cfg evm_router_port)" || return 1
       if [ "$ROLE" = sign ]; then
+        printf '%s\n' "$router" > "$RUN/router.url"
         # Signs every intent of this board that sign-evm accepts; see satoshifi_autosign.py for the policy.
-        CMD=("$PY" "$SDK/tools/satoshifi_autosign.py" --board "$board" --rpc-file "$H/evm-rpc.url"
+        CMD=("$PY" "$SDK/tools/satoshifi_autosign.py" --board "$board" --rpc-file "$RUN/router.url"
              --identity-file "$H/identity.json" --directory "$pdir" --roles evm_ceremony conf_ceremony
              --frost-signer "$FS"
              --bitcoin-rpc "http://127.0.0.1:$(cfg bitcoin_shim_port)" --bitcoin-cookie "$H/btc-rpc.cookie"
@@ -259,7 +267,7 @@ command_for() {
              --api "$SDK/tools/satoshifi_api.py" --event-config "$H/report.json")
         return 0
       fi
-      CMD=("$FS" flow dkg --board "$board" --rpc "$(cat "$H/evm-rpc.url")" --identity-file "$H/identity.json"
+      CMD=("$FS" flow dkg --board "$board" --rpc "$router" --identity-file "$H/identity.json"
            --directory "$pdir" --bitcoin-rpc "http://127.0.0.1:$(cfg bitcoin_shim_port)"
            --bitcoin-cookie "$H/btc-rpc.cookie" --interval 15 --timeout 604800) ;;
   esac
@@ -317,6 +325,6 @@ case "${1:-}" in
   stop)    shift; stop "$@" ;;
   retire)  retire ;;
   unit)    unit "${2:-}" "${3:-}" ;;
-  shim|report|dkg|sign) ROLE="$1"; supervise ;;
-  *) echo "usage: satoshifi-run.sh shim|report|dkg|sign|install|stop ROLE...|retire|unit ROLE OS" >&2; exit 2 ;;
+  router|shim|report|dkg|sign) ROLE="$1"; supervise ;;
+  *) echo "usage: satoshifi-run.sh router|shim|report|dkg|sign|install|stop ROLE...|retire|unit ROLE OS" >&2; exit 2 ;;
 esac

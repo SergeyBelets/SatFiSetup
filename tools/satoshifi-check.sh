@@ -4,7 +4,7 @@
 H="$HOME/.satoshifi"; SDK="$HOME/satfi-sdk"; PY="$SDK/signer-agent/.venv/bin/python"
 echo "== SatoshiFi check $(date '+%F %T')"
 echo "Шаги установки: $(tr '\n' ' ' < "$H/start.done" 2>/dev/null)"
-for p in "btc_rpc_shim.py --upstream:Bitcoin-прокси" "satoshifi_api.py report:Отчёты боту" "flow dkg --board:Церемония DKG"; do
+for p in "evm_rpc_router.py --current:Ethereum RPC-роутер" "btc_rpc_shim.py --upstream:Bitcoin-прокси" "satoshifi_api.py report:Отчёты боту" "flow dkg --board:Церемония DKG"; do
   if [ "${p%%:*}" = "flow dkg --board" ] && [ -f "$H/run/dkg.complete" ] && ! pgrep -f "${p%%:*}" >/dev/null; then
     echo "  ✔ ${p##*:} завершена"; continue
   fi
@@ -12,7 +12,7 @@ for p in "btc_rpc_shim.py --upstream:Bitcoin-прокси" "satoshifi_api.py rep
 done
 if [ -d "$H/run" ]; then
   now=$(date +%s)
-  for role in shim report dkg sign; do
+  for role in router shim report dkg sign; do
     starts=$(awk -v edge=$((now - 86400)) '$1 > edge' "$H/run/$role.starts" 2>/dev/null | wc -l | tr -d ' ')
     if pgrep -f "satoshifi-run.sh $role" >/dev/null; then state="✔ надзор $role работает"
     elif [ "$role" = dkg ] && [ -f "$H/run/dkg.complete" ]; then state="✔ надзор $role завершён"

@@ -8,6 +8,8 @@
   "bind_page": "https://btcyield.online/confederation.html",
   "bitcoin_upstream": "https://bitcoin-rpc.publicnode.com",
   "bitcoin_shim_port": 8399,
+  "evm_public_rpc": "https://ethereum-rpc.publicnode.com",
+  "evm_router_port": 18545,
   "max_fee_per_gas_wei": "1000000000",
   "max_priority_fee_per_gas_wei": "10000000",
   "max_tx_gas": "16777216",
