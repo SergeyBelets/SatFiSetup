@@ -4,8 +4,10 @@
 archive provider. One deterministic rule, no retry on the other upstream:
 
   archive  = state reads (eth_getBalance, eth_getCode, eth_getStorageAt, eth_call,
-             eth_getTransactionCount, eth_getProof) at an explicit block number, or at "earliest"
-  current  = everything else (logs, receipts, blocks, finalized, fresh state, sending)
+             eth_getTransactionCount, eth_getProof) at an explicit block number, or at "earliest";
+             transactions and receipts looked up by hash (eth_getTransactionReceipt,
+             eth_getTransactionByHash): a public full node keeps only a recent transaction index
+  current  = everything else (logs, blocks, finalized, fresh state, sending)
 
 Recent data always comes from one upstream, so the SDK never compares two providers' heads.
 The archive URL carries a key: it is read from a file and never printed.
@@ -25,6 +27,9 @@ STATE_BLOCK_ARG = {"eth_getBalance": 1, "eth_getCode": 1, "eth_getStorageAt": 2,
 # The public node answers HTTP 403 for state even a few blocks old, so every state read pinned to a
 # block number goes to the archive provider; only tags (latest, safe, finalized, pending) stay current.
 DEPTH = 0
+# Lookups by transaction hash need a full transaction index; the public node answers null for a
+# transaction a few days old, and the SDK must re-check the receipts of its earlier transactions.
+ARCHIVE_METHODS = {"eth_getTransactionReceipt", "eth_getTransactionByHash"}
 HEAD_TTL = 6.0
 
 
@@ -47,6 +52,8 @@ class Router:
             return self._head
 
     def target(self, call):
+        if call.get("method") in ARCHIVE_METHODS:
+            return "archive"
         index = STATE_BLOCK_ARG.get(call.get("method"))
         params = call.get("params") or []
         if index is None or len(params) <= index:

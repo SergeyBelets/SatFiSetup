@@ -255,6 +255,13 @@ RPC="$(cat "$RPCF")"
 # reads pinned to a block go to the archive provider (the key file). Every SDK command below uses it.
 ROUTER="http://127.0.0.1:$(cfg evm_router_port)"
 start_router() {
+  # A release that changes the router's routing rules restarts the running router (it holds no state).
+  local digest; digest=$("$PY" -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$SDK/tools/evm_rpc_router.py")
+  mkdir -p "$H/run"; chmod 700 "$H/run"
+  if [ "$(cat "$H/run/router.sha256" 2>/dev/null)" != "$digest" ] && pgrep -f "evm_rpc_router.py --current" >/dev/null; then
+    pkill -f "evm_rpc_router.py --current"; sleep 2
+  fi
+  echo "$digest" > "$H/run/router.sha256"
   if ! pgrep -f "evm_rpc_router.py --current" >/dev/null; then
     (detach "$PY" "$SDK/tools/evm_rpc_router.py" --current "$(cfg evm_public_rpc)" --archive-file "$RPCF" \
        --port "$(cfg evm_router_port)" >> "$H/evm_rpc_router.log" 2>&1 &)
