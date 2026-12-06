@@ -312,7 +312,7 @@ start_shim
 # ---------------------------------------------------------------- 9. monitoring
 if ! done_step monitor; then
   say "9. Мониторинг (отчёт боту каждые 5 минут)"
-  "$PY" - "$H/report.json" "$(cfg api_base)" "$API_DEPLOYMENT" "$ID" "$RPC" "$(cfg low_balance_wei)" "$(cfg bind_page)" <<'PY'
+  "$PY" - "$H/report.json" "$(cfg api_base)" "$API_DEPLOYMENT" "$ID" "$ROUTER" "$(cfg low_balance_wei)" "$(cfg bind_page)" <<'PY'
 import json, os, sys
 p, api, dep, ident, rpc, minb, page = sys.argv[1:]
 fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -321,6 +321,24 @@ os.write(fd, json.dumps(dict(api_base=api, deployment=dep, identity_file=ident, 
                         indent=1).encode()); os.close(fd)
 PY
   mark monitor
+fi
+# Reports read the balance through the local router too (an install made before the router existed
+# still points at the archive provider): rewrite that one field and let the supervisor restart the reporter.
+if [ -f "$H/report.json" ] && "$PY" - "$H/report.json" "$ROUTER" <<'PY'
+import json, os, sys
+p, router = sys.argv[1:]
+c = json.load(open(p))
+if c.get("rpc_url") == router:
+    sys.exit(1)
+c["rpc_url"] = router
+tmp = p + ".tmp"
+fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.write(fd, json.dumps(c, indent=1).encode()); os.close(fd)
+os.replace(tmp, p)
+PY
+then
+  pkill -f "satoshifi_api.py report" || true
+  ok "Отчёты боту переведены на локальный RPC-роутер"
 fi
 if ! pgrep -f "satoshifi_api.py report" >/dev/null; then
   (detach "$PY" "$SDK/tools/satoshifi_api.py" report --config "$H/report.json" >> "$H/report.log" 2>&1 &)
