@@ -8,6 +8,7 @@
   "bind_page": "https://btcyield.online/confederation.html",
   "bitcoin_upstream": "https://bitcoin-rpc.publicnode.com",
   "bitcoin_shim_port": 8399,
+  "bitcoin_upstream_timeout_s": 8,
   "evm_public_rpc": "https://ethereum-rpc.publicnode.com",
   "evm_router_port": 18545,
   "evm_router_archive_depth": 90,

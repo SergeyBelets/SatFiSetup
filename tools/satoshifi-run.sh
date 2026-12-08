@@ -242,7 +242,8 @@ command_for() {
       CMD=("$PY" "$SDK/tools/evm_rpc_router.py" --current "$(cfg evm_public_rpc)" --archive-file "$H/evm-rpc.url"
            --archive-depth "$(cfg evm_router_archive_depth)" --port "$(cfg evm_router_port)") ;;
     shim)
-      CMD=("$PY" "$SDK/tools/btc_rpc_shim.py" --upstream "$(cfg bitcoin_upstream)" --port "$(cfg bitcoin_shim_port)") ;;
+      CMD=("$PY" "$SDK/tools/btc_rpc_shim.py" --upstream "$(cfg bitcoin_upstream)"
+           --upstream-timeout "$(cfg bitcoin_upstream_timeout_s)" --port "$(cfg bitcoin_shim_port)") ;;
     report)
       CMD=("$PY" "$SDK/tools/satoshifi_api.py" report --config "$H/report.json") ;;
     dkg|sign)

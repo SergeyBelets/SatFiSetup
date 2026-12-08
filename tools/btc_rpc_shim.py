@@ -6,6 +6,8 @@ When the response id equals the request id and the top-level "jsonrpc" is empty 
 absent, sets it to "2.0"; every other response value is preserved and verified.
 Each rewrite is logged. Transport failures, 429/5xx and non-JSON upstream answers are
 retried a few times (all methods are read-only for this client); each retry is logged.
+Each upstream attempt waits --upstream-timeout seconds: a public endpoint sometimes never answers
+one request, and a short wait leaves room for the retries inside the SDK's own ~30 s request timeout.
 """
 import argparse
 import json
@@ -47,6 +49,7 @@ def normalize(raw, data):
 
 class Handler(BaseHTTPRequestHandler):
     upstream = None
+    timeout = None
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def fetch(self, body, method):
@@ -56,7 +59,7 @@ class Handler(BaseHTTPRequestHandler):
                 "User-Agent": "satoshifi-btc-rpc-shim/2",
             })
             try:
-                with self.opener.open(upstream, timeout=30) as response:
+                with self.opener.open(upstream, timeout=self.timeout) as response:
                     status, raw = response.status, response.read(MAX_BYTES + 1)
             except urllib.error.HTTPError as error:
                 status, raw = error.code, error.read(MAX_BYTES + 1)
@@ -121,16 +124,20 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--upstream", required=True)
+    p.add_argument("--upstream-timeout", type=float, required=True,
+                   help="seconds one upstream attempt may take (satoshifi-start.json bitcoin_upstream_timeout_s)")
     p.add_argument("--port", type=int, required=True)
-    a = p.parse_args()
+    a = p.parse_args(argv)
     if not a.upstream.startswith("https://"):
         raise SystemExit("upstream must be https")
-    Handler.upstream = a.upstream
+    if not 1 <= a.upstream_timeout <= 30:
+        raise SystemExit("upstream timeout must be 1..30 seconds")
+    Handler.upstream, Handler.timeout = a.upstream, a.upstream_timeout
     server = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
-    log("LISTENING", "127.0.0.1:%d" % a.port, "->", a.upstream)
+    log("LISTENING", "127.0.0.1:%d" % a.port, "->", a.upstream, "timeout", a.upstream_timeout)
     server.serve_forever()
 
 

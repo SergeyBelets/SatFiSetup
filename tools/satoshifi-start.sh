@@ -287,7 +287,8 @@ start_router
 COOKIE="$H/btc-rpc.cookie"; PORT="$(cfg bitcoin_shim_port)"
 start_shim() {
   if ! pgrep -f "btc_rpc_shim.py --upstream" >/dev/null; then
-    (detach "$PY" "$SDK/tools/btc_rpc_shim.py" --upstream "$(cfg bitcoin_upstream)" --port "$PORT" >> "$H/btc_rpc_shim.log" 2>&1 &)
+    (detach "$PY" "$SDK/tools/btc_rpc_shim.py" --upstream "$(cfg bitcoin_upstream)" \
+       --upstream-timeout "$(cfg bitcoin_upstream_timeout_s)" --port "$PORT" >> "$H/btc_rpc_shim.log" 2>&1 &)
     sleep 2
   fi
 }
