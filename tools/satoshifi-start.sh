@@ -251,8 +251,9 @@ PY
   mark evm_rpc
 fi
 RPC="$(cat "$RPCF")"
-# Local EVM router: current state, logs, receipts and sending go to a public full node; only state
-# reads pinned to a block go to the archive provider (the key file). Every SDK command below uses it.
+# Local EVM router: current and recent state, logs and sending go to a public full node; state reads
+# pinned evm_router_archive_depth blocks or more below the head and lookups by transaction hash go to
+# the archive provider (the key file). Every SDK command below uses it.
 ROUTER="http://127.0.0.1:$(cfg evm_router_port)"
 start_router() {
   # A release that changes the router's routing rules restarts the running router (it holds no state).
@@ -264,7 +265,7 @@ start_router() {
   echo "$digest" > "$H/run/router.sha256"
   if ! pgrep -f "evm_rpc_router.py --current" >/dev/null; then
     (detach "$PY" "$SDK/tools/evm_rpc_router.py" --current "$(cfg evm_public_rpc)" --archive-file "$RPCF" \
-       --port "$(cfg evm_router_port)" >> "$H/evm_rpc_router.log" 2>&1 &)
+       --archive-depth "$(cfg evm_router_archive_depth)" --port "$(cfg evm_router_port)" >> "$H/evm_rpc_router.log" 2>&1 &)
   fi
   "$PY" - "$ROUTER" <<'PY' || die "Локальный RPC-роутер не отвечает — пришлите этот экран оператору." 10
 import json, sys, time, urllib.request
