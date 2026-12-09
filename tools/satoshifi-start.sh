@@ -265,7 +265,7 @@ start_router() {
   echo "$digest" > "$H/run/router.sha256"
   if ! pgrep -f "evm_rpc_router.py --current" >/dev/null; then
     (detach "$PY" "$SDK/tools/evm_rpc_router.py" --current "$(cfg evm_public_rpc)" --archive-file "$RPCF" \
-       --archive-depth "$(cfg evm_router_archive_depth)" --port "$(cfg evm_router_port)" >> "$H/evm_rpc_router.log" 2>&1 &)
+       --archive-depth "$(cfg evm_router_archive_depth)" --logs-archive-depth "$(cfg evm_router_logs_archive_depth)" --port "$(cfg evm_router_port)" >> "$H/evm_rpc_router.log" 2>&1 &)
   fi
   "$PY" - "$ROUTER" <<'PY' || die "Локальный RPC-роутер не отвечает — пришлите этот экран оператору." 10
 import json, sys, time, urllib.request

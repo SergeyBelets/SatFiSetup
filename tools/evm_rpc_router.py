@@ -14,7 +14,7 @@ Recent data always comes from one upstream, so the SDK never compares two provid
 The archive URL carries a key: it is read from a file and never printed.
 
   evm_rpc_router.py --current https://ethereum-rpc.publicnode.com --archive-file ~/.satoshifi/evm-rpc.url \
-                    --archive-depth 90 --port 8545
+                    --archive-depth 0 --logs-archive-depth 5000 --port 8545
 """
 import argparse
 import json
@@ -27,11 +27,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 STATE_BLOCK_ARG = {"eth_getBalance": 1, "eth_getCode": 1, "eth_getStorageAt": 2, "eth_call": 1,
                    "eth_getTransactionCount": 1, "eth_getProof": 2}
 # The public node keeps recent state only: probed 2026-12-08, publicnode answered state reads up to
-# 100 blocks below the head and HTTP 403 from 104 on. A read pinned to a block at least --archive-depth
-# below the head goes to the archive provider; a more recent one (confirmed reads 12 blocks deep, most
-# finalized ones 64-90) stays on the public node, which keeps the archive provider's quota for
-# history. The depth is a launch parameter (satoshifi-start.json evm_router_archive_depth: 90, ten
-# blocks short of the public node's edge).
+# 100 blocks below the head and HTTP 403 from 104 on, but not on every backend behind the name. A read
+# pinned to a block at least --archive-depth below the head goes to the archive provider. The release
+# keeps 0 (satoshifi-start.json evm_router_archive_depth): every pinned state read goes to the archive,
+# the behaviour the launch has run on; a positive depth keeps recent pinned reads on the public node.
+# Event logs reach further back but not to the start: probed 2026-12-09, publicnode answered
+# eth_getLogs 10000 blocks below the head and HTTP 403 ("Archive requests require a personal token")
+# from 20000. A log filter starting --logs-archive-depth blocks or more below the head, at "earliest",
+# or by blockHash (age unknown) goes to the archive provider: contract provenance proofs query the
+# creation block of contracts deployed days earlier (evm_router_logs_archive_depth: 5000).
 # Lookups by transaction hash need a full transaction index; the public node answers null for a
 # transaction a few days old, and the SDK must re-check the receipts of its earlier transactions.
 ARCHIVE_METHODS = {"eth_getTransactionReceipt", "eth_getTransactionByHash"}
@@ -39,10 +43,14 @@ HEAD_TTL = 6.0
 
 
 class Router:
-    def __init__(self, current, archive, depth, timeout=60):
-        if not isinstance(depth, int) or isinstance(depth, bool) or depth < 1:
+    def __init__(self, current, archive, depth, logs_depth, timeout=60):
+        for value in (depth, logs_depth):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError("ROUTER_ARCHIVE_DEPTH_INVALID")
+        if logs_depth < 1:
             raise ValueError("ROUTER_ARCHIVE_DEPTH_INVALID")
         self.current, self.archive, self.depth, self.timeout = current, archive, depth, timeout
+        self.logs_depth = logs_depth
         self._head, self._head_at, self._lock = None, 0.0, threading.Lock()
 
     def post(self, url, payload):
@@ -61,6 +69,8 @@ class Router:
     def target(self, call):
         if call.get("method") in ARCHIVE_METHODS:
             return "archive"
+        if call.get("method") == "eth_getLogs":
+            return self.logs_target(call)
         index = STATE_BLOCK_ARG.get(call.get("method"))
         params = call.get("params") or []
         if index is None or len(params) <= index:
@@ -72,6 +82,18 @@ class Router:
             return "archive"
         if isinstance(block, str) and block.startswith("0x"):
             return "archive" if int(block, 16) <= self.head() - self.depth else "current"
+        return "current"
+
+    def logs_target(self, call):
+        params = call.get("params") or []
+        query = params[0] if params and isinstance(params[0], dict) else {}
+        if "blockHash" in query:
+            return "archive"
+        start = query.get("fromBlock", "latest")
+        if start == "earliest":
+            return "archive"
+        if isinstance(start, str) and start.startswith("0x"):
+            return "archive" if int(start, 16) <= self.head() - self.logs_depth else "current"
         return "current"
 
     def handle(self, payload):
@@ -121,13 +143,16 @@ def main(argv=None):
     a.add_argument("--archive-file", required=True, help="file holding the archive provider URL")
     a.add_argument("--archive-depth", type=int, required=True,
                    help="state pinned this many blocks or more below the head goes to the archive provider")
+    a.add_argument("--logs-archive-depth", type=int, required=True,
+                   help="log filters starting this many blocks or more below the head go to the archive provider")
     a.add_argument("--port", type=int, required=True)
     args = a.parse_args(argv)
     archive = open(args.archive_file).read().strip()
     if not args.current.startswith("https://") or not archive.startswith("https://"):
         sys.exit("both upstreams must be https://")
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(Router(args.current, archive, args.archive_depth)))
-    print(json.dumps({"status": "ROUTER_LISTENING", "port": args.port, "archive_depth": args.archive_depth}), flush=True)
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(Router(args.current, archive, args.archive_depth, args.logs_archive_depth)))
+    print(json.dumps({"status": "ROUTER_LISTENING", "port": args.port, "archive_depth": args.archive_depth,
+                      "logs_archive_depth": args.logs_archive_depth}), flush=True)
     server.serve_forever()
 
 

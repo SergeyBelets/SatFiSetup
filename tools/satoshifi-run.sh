@@ -240,7 +240,7 @@ command_for() {
       # Public full node for current traffic and recent pinned state, archive provider (key file, never
       # printed) for state pinned evm_router_archive_depth blocks or more below the head.
       CMD=("$PY" "$SDK/tools/evm_rpc_router.py" --current "$(cfg evm_public_rpc)" --archive-file "$H/evm-rpc.url"
-           --archive-depth "$(cfg evm_router_archive_depth)" --port "$(cfg evm_router_port)") ;;
+           --archive-depth "$(cfg evm_router_archive_depth)" --logs-archive-depth "$(cfg evm_router_logs_archive_depth)" --port "$(cfg evm_router_port)") ;;
     shim)
       CMD=("$PY" "$SDK/tools/btc_rpc_shim.py" --upstream "$(cfg bitcoin_upstream)"
            --upstream-timeout "$(cfg bitcoin_upstream_timeout_s)" --port "$(cfg bitcoin_shim_port)") ;;
