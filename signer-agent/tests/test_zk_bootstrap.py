@@ -137,7 +137,8 @@ def test_bounded_materialization_and_deployment_bound_transition():
         transition_step(31337, "0x"+"11"*20, p, j, VERIFIER_SELECTOR+bytes(256))
 
 
-@pytest.mark.parametrize("failure", [None, "latest_halt", "confirmed_halt", "work", "head", "stale", "core_reorg", "lag"])
+@pytest.mark.parametrize("failure", [None, "latest_halt", "confirmed_halt", "work", "head", "stale", "core_reorg",
+                                     "lag", "tip_old", "ahead"])
 def test_independent_core_and_confirmed_freshness(monkeypatch, failure):
     from types import SimpleNamespace
     from signer_agent import bitcoin_network
@@ -152,15 +153,21 @@ def test_independent_core_and_confirmed_freshness(monkeypatch, failure):
     if failure == "confirmed_halt": s[8] = True
     if failure == "work": s[4] += 1
     if failure == "head": s[2] = bytes(32)
-    if failure == "lag": core["blocks"] += int(p["max_relay_lag_blocks"]) + 1
+    lag = int(p["max_relay_lag_blocks"]) + 3  # beyond the header-relay block bound, fresh by time
+    if failure == "lag": core["blocks"] += lag
+    if failure == "ahead": core["blocks"] = s[3] - 1
+    now = 1001 + (int(p["zk_spv"]["max_tip_lag_seconds"]) if failure == "tip_old" else 0)
     def call(value):
         return SimpleNamespace(call=lambda **k: value)
     state = SimpleNamespace(functions=SimpleNamespace(
         halted=lambda: call(failure == "latest_halt"), getState=lambda: call(s),
         isFresh=lambda: call(failure != "stale")))
     bitcoin = SimpleNamespace(call=lambda *a: "wrong" if failure == "core_reorg" else core["bestblockhash"])
-    if failure:
-        with pytest.raises(ValueError):
-            inspect_live(bitcoin, state, p, block_identifier=7, now=1001)
+    if failure and failure != "lag":
+        with pytest.raises(ValueError, match={"stale": "MAINNET_RELAY_STALE", "tip_old": "MAINNET_TIP_STALE",
+                                              "ahead": "MAINNET_RELAY_AHEAD_OF_CORE"}.get(failure, "")):
+            inspect_live(bitcoin, state, p, block_identifier=7, now=now)
     else:
-        assert inspect_live(bitcoin, state, p, block_identifier=7, now=1001)["status"] == "MAINNET_RELAY_READY"
+        result = inspect_live(bitcoin, state, p, block_identifier=7, now=now)
+        assert result["status"] == "MAINNET_RELAY_READY"
+        assert result["lag"] == (str(lag) if failure == "lag" else "0")

@@ -160,7 +160,12 @@ def inspect_live(bitcoin, state, policy, *, block_identifier, now=None):
     lag = core["blocks"] - height
     import time
     clock = int(time.time()) if now is None else now
-    if lag > int(policy["max_relay_lag_blocks"]) or not state.functions.isFresh().call(block_identifier=block_identifier):
+    # Freshness of a ZK state is time-based, as the state contract defines it: isFresh() bounds the
+    # state age (zk_spv.max_state_age_seconds) and _fresh below bounds the age of the relay tip
+    # (zk_spv.max_tip_lag_seconds). max_relay_lag_blocks bounds the header relay only: a ZK step is
+    # proven and finalized 45-75 minutes after its newest header, so a block-count bound of 0 (the
+    # mainnet launch policy) is never met while Bitcoin keeps producing blocks. Decided 2026-12-11.
+    if not state.functions.isFresh().call(block_identifier=block_identifier):
         raise ValueError("MAINNET_RELAY_STALE")
     _fresh(s[5], dict(policy, max_tip_age_seconds=policy["zk_spv"]["max_tip_lag_seconds"]), clock)
     if bitcoin.call("getblockhash", core["blocks"]) != core["bestblockhash"]:

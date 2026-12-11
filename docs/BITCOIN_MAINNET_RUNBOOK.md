@@ -90,7 +90,7 @@ relay до 2 блоков и до 16 заголовков за один вызо
 | `checkpoint_predecessors` | 10 полных заголовков перед checkpoint, по возрастанию высоты |
 | `max_reorg_depth` | Десятичная строка 1–144 |
 | `max_tip_age_seconds` | Десятичная строка 1–86400 секунд |
-| `max_relay_lag_blocks` | Десятичная строка 0–144 |
+| `max_relay_lag_blocks` | Десятичная строка 0–144; только для header relay. Для ZK-состояния свежесть по времени: `zk_spv.max_state_age_seconds` и `zk_spv.max_tip_lag_seconds`, как в контракте состояния |
 | `max_headers_per_sync` | Десятичная строка 1–64 |
 
 Ограничения 144/86400/144/64 ограничивают работу операционного клиента и расход
