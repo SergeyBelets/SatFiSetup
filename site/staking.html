@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ULR staking — BTCyield</title>
+  <meta name="description" content="Stake or unstake ULR of the satfi-m1 confederation from your own wallet.">
+  <link rel="icon" href="/favicon.ico">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=511e534d4788">
+</head>
+<body>
+
+  <nav class="nav" id="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="nav-brand">BTC<span>yield</span></a>
+      <button class="mobile-toggle" aria-label="Menu"><span></span><span></span><span></span></button>
+      <div class="nav-links">
+        <a href="index.html#how">How it works</a>
+        <a href="index.html#streams">Streams</a>
+        <a href="staking.html">Staking</a>
+        <a href="satoshifi-whitepaper.html">Whitepaper</a>
+        <button class="wallet-btn" data-wallet-button>
+          <span class="wallet-icon"></span>
+          <span class="wallet-label">Connect Wallet</span>
+        </button>
+        <a href="confederation.html" class="nav-cta">Confederation →</a>
+      </div>
+    </div>
+  </nav>
+  <div class="nav-overlay" id="nav-overlay"></div>
+
+  <main class="page">
+    <div class="container">
+      <div class="status error" id="page-error" role="alert" hidden></div>
+      <span class="section-label">Custodian DAO</span>
+      <h1>ULR staking</h1>
+      <p class="page-sub">Stake or unstake ULR from your own wallet. Staking contract: <a class="mono" id="staking-contract" target="_blank" rel="noopener"></a></p>
+
+      <div id="ctx-connect" class="ctx">
+        <div class="panel">
+          <h2>Connect your wallet</h2>
+          <p>Use the wallet that holds your ULR. Two signatures to stake (approval and stake), one to unstake.</p>
+          <button type="button" class="btn" data-wallet-button><span class="wallet-label">Connect Wallet</span></button>
+        </div>
+      </div>
+
+      <div id="ctx-stake" class="ctx" hidden>
+        <div class="panel">
+          <h2>Your ULR</h2>
+          <dl class="kv" id="balances"></dl>
+        </div>
+        <div class="panel">
+          <div class="tabs" id="direction" role="tablist">
+            <button type="button" role="tab" data-direction="stake">Stake</button>
+            <button type="button" role="tab" data-direction="unstake">Unstake</button>
+          </div>
+          <div class="field" style="margin-top:1.2rem">
+            <label for="amount">Amount, ULR</label>
+            <input type="text" id="amount" inputmode="decimal" autocomplete="off" placeholder="0">
+            <p class="hint"><span id="available"></span> · <button type="button" class="btn btn-ghost btn-small" id="max">Max</button></p>
+            <p class="status error" id="amount-error" role="alert"></p>
+          </div>
+          <p class="hint" id="stake-note">A stake counts from the start of the next UTC day (04:00 Dubai). Staking is not needed to keep custodian status.</p>
+          <p class="hint" id="unstake-note" hidden>Unstake any time, with no lock and no waiting: ULR return to your wallet in the same transaction. The unstaked amount is not counted for the current UTC day.</p>
+          <button type="button" class="btn" id="submit" disabled>Stake</button>
+          <div class="status" id="stake-status" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="wallet-modal-overlay" id="wallet-modal">
+    <div class="wallet-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title">
+      <button class="wallet-modal-close" id="wallet-modal-close" aria-label="Close">×</button>
+      <h3 id="wallet-modal-title">Connect Wallet</h3>
+      <p>Choose your browser wallet. BTCyield works on Ethereum mainnet.</p>
+      <div class="wallet-option" data-wallet="metamask">
+        <div class="wallet-option-icon mm">🦊</div>
+        <div><div class="wallet-option-name">MetaMask</div><div class="wallet-option-desc">Browser extension, also with a hardware wallet</div></div>
+      </div>
+      <div class="wallet-option" data-wallet="trust">
+        <div class="wallet-option-icon tw">🛡️</div>
+        <div><div class="wallet-option-name">Trust Wallet</div><div class="wallet-option-desc">Browser extension or the Trust Wallet app browser</div></div>
+      </div>
+      <div class="wallet-option" data-wallet="rabby">
+        <div class="wallet-option-icon rb">💎</div>
+        <div><div class="wallet-option-name">Rabby</div><div class="wallet-option-desc">Browser extension wallet</div></div>
+      </div>
+      <div class="wallet-option" data-wallet="coinbase">
+        <div class="wallet-option-icon cb">🔵</div>
+        <div><div class="wallet-option-name">Coinbase Wallet</div><div class="wallet-option-desc">Browser extension wallet</div></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/lib/ethers-5.7.2.umd.min.js"></script>
+  <script src="js/config.js?v=1f66c822af6a"></script>
+  <script src="js/app.js?v=862657d001b5"></script>
+  <script src="js/staking.js?v=513ef788847e"></script>
+</body>
+</html>

@@ -21,6 +21,12 @@ window.CONFIG = Object.freeze({
     coinbase: Object.freeze({ name: 'Coinbase Wallet', rdns: 'com.coinbase.wallet', flag: 'isCoinbaseWallet',
       notFlags: Object.freeze([]), downloadUrl: 'https://www.coinbase.com/wallet/downloads' })
   }),
+  /* ULR staking of confederation satfi-m1 (ConfederationDAOStake). The page checks that stakeToken() equals ulrToken. */
+  STAKING: Object.freeze({
+    PAGE_PATH: '/staking.html',
+    stakingContract: '0x336C3df2DB91aB8641bD22c11A05d52b5Ad2844D',
+    ulrToken: '0x553De912f23B5dF3CAb1cA2597ad703d1C616299'
+  }),
   CONFEDERATION: Object.freeze({
     API_BASE: 'https://api.btcyield.online/v1',
     SITE_ORIGIN: 'https://btcyield.online',
