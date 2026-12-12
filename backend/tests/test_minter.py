@@ -189,7 +189,33 @@ def test_pass_error_is_logged_not_raised(tmp_path, capsys):
     assert '"status": "ERROR"' in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("bad", [{"deadline_seconds": 600}, {"deadline_seconds": 700000}, {"sign_roles": "conf_ceremony"}])
+@pytest.mark.parametrize("bad", [{"deadline_seconds": 600}, {"deadline_seconds": 700000}, {"sign_roles": "conf_ceremony"},
+                                 {"api": "api.py", "event_config": "report.json"}])
 def test_argument_checks(tmp_path, bad):
     with pytest.raises(SystemExit):
         args(tmp_path, **bad)
+
+
+def test_custodian_signer_mode(tmp_path):
+    a = args(tmp_path, sign_roles="evm_ceremony", sign_directory=str(tmp_path), sign_progress=str(tmp_path / "s.json"),
+             value_error_limit=10, sign_custodian_state=str(tmp_path / "custodian.sqlite"),
+             api="api.py", event_config="report.json", event_command="event")
+    seen = {}
+    real = minter.autosign.Signer
+    minter.autosign.Signer = lambda ns: seen.setdefault("ns", ns)
+    try:
+        minter.signer_for(a)
+    finally:
+        minter.autosign.Signer = real
+    ns = seen["ns"]
+    assert ns.custodian_state.endswith("custodian.sqlite") and ns.event_command == "event" and ns.roles == ["evm_ceremony"]
+
+
+def test_alert_uses_event_command(tmp_path, monkeypatch):
+    calls = []
+    import subprocess
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: calls.append(argv))
+    m, chain, _, _ = make(tmp_path, api="api.py", event_config="report.json", event_command="event")
+    chain.outputs[(TXID, 0)] = (9, SCRIPT, 1)
+    m.tick()
+    assert calls and calls[0][2] == "event" and "--kind" in calls[0]

@@ -27,6 +27,9 @@ ROLES="router shim report dkg sign"
 LABEL="online.btcyield.satoshifi"
 
 cfg() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$CONF" "$1"; }
+# Local, per-machine: present only on the mint admission operator (BitcoinMintAdmission.operator()).
+MINTER="$H/minter.json"
+mcfg() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$MINTER" "$1"; }
 
 pattern() {
   case "$1" in
@@ -34,7 +37,7 @@ pattern() {
     shim)   echo "btc_rpc_shim.py --upstream" ;;
     report) echo "satoshifi_api.py report" ;;
     dkg)    echo "flow dkg --board" ;;
-    sign)   echo "satoshifi_autosign.py --board" ;;
+    sign)   echo "satoshifi_(autosign|minter).py --" ;;   # the minter replaces autosign on the mint operator
     *)      return 1 ;;
   esac
 }
@@ -258,6 +261,24 @@ command_for() {
       local router; router="http://127.0.0.1:$(cfg evm_router_port)" || return 1
       if [ "$ROLE" = sign ]; then
         printf '%s\n' "$router" > "$RUN/router.url"
+        if [ -f "$MINTER" ]; then
+          # Mint operator: one process signs this participant's shares (same roles and custodian state as
+          # autosign) and issues BTC deposits; see satoshifi_minter.py. Its log is the sign log.
+          CMD=("$PY" "$SDK/tools/satoshifi_minter.py"
+               --reserve "$(mcfg reserve)" --from-block "$(mcfg from_block)" --logs-chunk "$(mcfg logs_chunk)"
+               --rpc-file "$RUN/router.url" --confirmations "$(cfg autosign_confirmations)"
+               --board "$board" --signing-board "$(mcfg signing_board)" --role btc_ceremony
+               --state "$pdir/btc_ceremony.enc" --password-file "$pdir/password"
+               --identity-file "$H/identity.json" --frost-signer "$FS"
+               --bitcoin-rpc "http://127.0.0.1:$(cfg bitcoin_shim_port)" --bitcoin-cookie "$H/btc-rpc.cookie"
+               --progress "$RUN/minter-progress.json" --lock "$RUN/minter.lock"
+               --interval "$(cfg autosign_interval_s)" --deadline-seconds "$(mcfg deadline_seconds)"
+               --unseen-alert-seconds "$(mcfg unseen_alert_seconds)"
+               --sign-roles evm_ceremony conf_ceremony --sign-directory "$pdir" --sign-progress "$RUN/sign-progress.json"
+               --value-error-limit "$(cfg autosign_value_error_limit)" --sign-custodian-state "$H/custodian.sqlite"
+               --api "$SDK/tools/satoshifi_api.py" --event-config "$H/report.json" --event-command event)
+          return 0
+        fi
         # Signs every intent of this board that sign-evm accepts; see satoshifi_autosign.py for the policy.
         CMD=("$PY" "$SDK/tools/satoshifi_autosign.py" --board "$board" --rpc-file "$RUN/router.url"
              --identity-file "$H/identity.json" --directory "$pdir" --roles evm_ceremony conf_ceremony

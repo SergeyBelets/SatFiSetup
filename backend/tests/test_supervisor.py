@@ -166,6 +166,39 @@ def test_sign_role_runs_the_autosigner_with_limits_and_custodian_journal(home):
         sup.wait(timeout=10)
 
 
+def test_sign_role_runs_the_minter_on_the_mint_operator(home):
+    # A stand-in minter: the real one needs live chains; the test checks what the supervisor starts.
+    (home / "satfi-sdk/tools/satoshifi_minter.py").write_text("import time\ntime.sleep(3600)\n")
+    (home / ".satoshifi/minter.json").write_text(json.dumps(dict(
+        reserve="0x8C277b3E253e70ddd295Fa18AC83a15b3c8Ea265", from_block=26611742, logs_chunk=1000,
+        signing_board="0x4843E466b95E73425919458b378A98ADB053Eb6D", deadline_seconds=518400, unseen_alert_seconds=21600)))
+    board = json.loads((home / ".satoshifi/invitation.json").read_text())["board"].lower()
+    pdir = home / ".satoshifi/participants" / board
+    sup = spawn(home, "sign")
+    try:
+        script = str(home / "satfi-sdk/tools/satoshifi_minter.py")
+        assert wait_for(lambda: alive(script))
+        assert not alive(str(home / "satfi-sdk/tools/satoshifi_autosign.py"))
+        pid = subprocess.run(["pgrep", "-f", script], capture_output=True, text=True).stdout.split()[0]
+        argv = Path("/proc/%s/cmdline" % pid).read_bytes().decode().split("\0")
+        environ = Path("/proc/%s/environ" % pid).read_bytes().decode().split("\0")
+        val = lambda k: argv[argv.index(k) + 1]
+        assert "SATOSHIFI_MAX_TX_GAS=16777216" in environ
+        assert val("--role") == "btc_ceremony" and val("--state") == str(pdir / "btc_ceremony.enc")
+        assert val("--password-file") == str(pdir / "password") and val("--board").lower() == board
+        assert val("--signing-board") == "0x4843E466b95E73425919458b378A98ADB053Eb6D" and val("--from-block") == "26611742"
+        assert argv[argv.index("--sign-roles") + 1:argv.index("--sign-roles") + 3] == ["evm_ceremony", "conf_ceremony"]
+        assert val("--sign-custodian-state") == str(home / ".satoshifi/custodian.sqlite")
+        assert val("--event-command") == "event" and val("--rpc-file") == str(home / ".satoshifi/run/router.url")
+        assert SECRET_RPC not in argv
+        time.sleep(2)
+        assert subprocess.run(["pgrep", "-fc", script], capture_output=True, text=True).stdout.strip() == "1"
+    finally:
+        sup.send_signal(signal.SIGTERM)
+        sup.wait(timeout=10)
+        subprocess.run(["pkill", "-f", str(home / "satfi-sdk/tools/satoshifi_minter.py")])
+
+
 def test_rpc_secret_never_reaches_supervisor_logs_or_events(home):
     (home / "plan").write_text("crash\ndone")
     run(home, "dkg")

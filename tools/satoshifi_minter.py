@@ -12,10 +12,12 @@ Every DirectDepositQuoted event of the reserve becomes a deposit to issue. For e
 Anything the SDK rejects for a reason other than waiting is reported once (op-event NEEDS_HUMAN)
 and retried on later passes; nothing is skipped silently.
 
-Single writer for the operator address: one instance at a time (lock file), and with --sign-roles the
-same loop also signs the operator's share of published intents (satoshifi_autosign.Signer), so no
-second process sends transactions from the operator address. Stop any separate operator sign loop
-before starting this one.
+It runs on the machine of the mint admission operator (BitcoinMintAdmission.operator()), which must
+hold an active btc_ceremony key: only that address may open mints. Single writer for that address:
+one instance at a time (lock file), and with --sign-roles the same loop also signs this participant's
+share of published intents (satoshifi_autosign.Signer), so no second process sends transactions from
+it. On custodian machines satoshifi-run.sh starts it in place of satoshifi_autosign.py when
+~/.satoshifi/minter.json exists.
 """
 import argparse
 import fcntl
@@ -128,7 +130,7 @@ class Minter:
         emit(deposit=key, alert="NEEDS_HUMAN", code=code)
         if self.a.event_config:
             import subprocess
-            subprocess.run([sys.executable, self.a.api, "op-event", "--config", self.a.event_config,
+            subprocess.run([sys.executable, self.a.api, self.a.event_command, "--config", self.a.event_config,
                             "--kind", "minter", "--verdict", "NEEDS_HUMAN", "--reason", "deposit %s: %s" % (key, code),
                             "--dedup-key", "minter:%s:%s" % (key, code)], capture_output=True, text=True)
 
@@ -250,9 +252,12 @@ def parse(argv):
     p.add_argument("--sign-roles", nargs="+", choices=autosign.ROLES, help="also sign the operator's share of these roles")
     p.add_argument("--sign-directory")
     p.add_argument("--sign-progress")
+    p.add_argument("--sign-custodian-state", help="custodian state for approve-custodian (custodian machines)")
     p.add_argument("--value-error-limit", type=int)
     p.add_argument("--api")
     p.add_argument("--event-config")
+    p.add_argument("--event-command", choices=("event", "op-event"),
+                   help="event (custodian report.json) or op-event (operator api.json)")
     p.add_argument("--dry-run", action="store_true", help="print SDK commands instead of running them")
     p.add_argument("--once", action="store_true")
     a = p.parse_args(argv)
@@ -260,8 +265,8 @@ def parse(argv):
         p.error("--deadline-seconds must be between 3600 and 604800")
     if a.sign_roles and not (a.sign_directory and a.sign_progress and a.value_error_limit):
         p.error("--sign-roles needs --sign-directory, --sign-progress and --value-error-limit")
-    if a.event_config and not a.api:
-        p.error("--event-config needs --api")
+    if a.event_config and not (a.api and a.event_command):
+        p.error("--event-config needs --api and --event-command")
     return a
 
 
@@ -271,8 +276,9 @@ def signer_for(a):
     ns = argparse.Namespace(board=a.board, rpc_file=a.rpc_file, identity_file=a.identity_file, directory=a.sign_directory,
                             roles=a.sign_roles, frost_signer=a.frost_signer, bitcoin_rpc=a.bitcoin_rpc,
                             bitcoin_cookie=a.bitcoin_cookie, progress=a.sign_progress, confirmations=a.confirmations,
-                            interval=a.interval, value_error_limit=a.value_error_limit, custodian_state=None,
-                            api=a.api, event_config=a.event_config, event_command="op-event")
+                            interval=a.interval, value_error_limit=a.value_error_limit,
+                            custodian_state=a.sign_custodian_state,
+                            api=a.api, event_config=a.event_config, event_command=a.event_command)
     return autosign.Signer(ns)
 
 
