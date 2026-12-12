@@ -185,6 +185,21 @@ def get_tx(event):
     return ok(txid=txid, known=True, confirmations=confirmations, block_hash=st.get("block_hash") if height is not None else None)
 
 
+def get_tx_hex(event):
+    """Raw previous transaction for PSBT inputs (non_witness_utxo): wallets built on BDK refuse to sign
+    a SegWit v0 input that carries only witness_utxo."""
+    txid = (event.get("pathParameters") or {}).get("txid", "")
+    if not TXID_RE.match(txid):
+        raise ApiError("BAD_REQUEST", "txid must be 64 lowercase hex characters")
+    status, body = fetch("/tx/%s/hex" % txid)
+    if status == 404:
+        raise ApiError("TX_NOT_FOUND", "transaction not found")
+    text = body.decode("ascii", "replace").strip().lower()
+    if not 200 <= status < 300 or not HEX_RE.match(text):
+        raise ApiError("UPSTREAM_UNAVAILABLE", "indexer returned no transaction hex")
+    return ok(txid=txid, hex=text)
+
+
 def post_tx(event):
     body = event.get("body") or ""
     if event.get("isBase64Encoded"):
@@ -209,5 +224,6 @@ ROUTES = {
     "GET /v1/btc/fees": get_fees,
     "GET /v1/btc/address/{address}/utxo": get_utxos,
     "GET /v1/btc/tx/{txid}": get_tx,
+    "GET /v1/btc/tx/{txid}/hex": get_tx_hex,
     "POST /v1/btc/tx": post_tx,
 }

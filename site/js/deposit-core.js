@@ -70,10 +70,24 @@
     const plan = select(p.utxos, p.amount, p.feeRate, p.dust);
     const marker = commitment(p.chainId, p.reserve, 0, p.recipient, p.amount * SAT);
     const tx = new btc.Transaction({ allowUnknownOutputs: true });
-    plan.inputs.forEach((u) => tx.addInput({
-      txid: u.txid, index: u.vout, sequence: SEQUENCE_FINAL,
-      witnessUtxo: { script: hex.decode(p.fromScript), amount: BigInt(u.value) }
-    }));
+    /* p.rawTx (txid -> raw hex), when given, adds non_witness_utxo: BDK-based wallets (MetaMask) refuse to
+       sign a SegWit v0 input without the full previous transaction. It does not change the txid. */
+    plan.inputs.forEach((u) => {
+      const input = { txid: u.txid, index: u.vout, sequence: SEQUENCE_FINAL,
+        witnessUtxo: { script: hex.decode(p.fromScript), amount: BigInt(u.value) } };
+      if (p.rawTx) {
+        const raw = p.rawTx[u.txid];
+        if (!raw) throw new Error('Previous transaction ' + u.txid + ' is missing.');
+        const prev = btc.Transaction.fromRaw(hex.decode(raw), { allowUnknownOutputs: true });
+        if (prev.id !== u.txid) throw new Error('Previous transaction ' + u.txid + ' does not match its id.');
+        const out = prev.getOutput(u.vout);
+        if (!out || hex.encode(out.script) !== p.fromScript || out.amount !== BigInt(u.value)) {
+          throw new Error('Previous output ' + u.txid + ':' + u.vout + ' does not match the coin.');
+        }
+        input.nonWitnessUtxo = hex.decode(raw);
+      }
+      tx.addInput(input);
+    });
     const outputs = [
       { script: p.payoutScript, amount: p.amount },
       { script: marker.script, amount: 0n }

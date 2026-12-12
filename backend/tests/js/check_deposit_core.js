@@ -85,4 +85,23 @@ const nearMax = D.buildPsbt({ ...params, amount: max - 100n });
 assert.strictEqual(nearMax.outputs.length, 2);
 assert.strictEqual(nearMax.fee, 10500n - (max - 100n));
 
+// 7. non_witness_utxo: the full previous transaction is attached and checked against the coin.
+const fund = new btc.Transaction({ allowUnknownOutputs: true });
+fund.addInput({ txid: '11'.repeat(32), index: 0, sequence: 0xffffffff, witnessUtxo: { script: pay.script, amount: 100000n } });
+fund.addOutput({ script: hex.decode(PAYOUT), amount: 1000n });
+fund.addOutput({ script: pay.script, amount: 20000n });
+fund.sign(priv); fund.finalize();
+const prevHex = hex.encode(fund.extract());
+const coin = [{ txid: fund.id, vout: 1, value: 20000, confirmations: 2 }];
+const withRaw = D.buildPsbt({ ...params, utxos: coin, rawTx: { [fund.id]: prevHex } });
+const noRaw = D.buildPsbt({ ...params, utxos: coin });
+assert.strictEqual(withRaw.txid, noRaw.txid);                       // txid unchanged by non_witness_utxo
+const psbtIn = btc.Transaction.fromPSBT(withRaw.psbt, { allowUnknownOutputs: true }).getInput(0);
+assert.ok(psbtIn.nonWitnessUtxo, 'non_witness_utxo present');
+const s2 = btc.Transaction.fromPSBT(withRaw.psbt, { allowUnknownOutputs: true }); s2.sign(priv);
+assert.strictEqual(btc.Transaction.fromRaw(hex.decode(D.finalizeSigned(s2.toPSBT(), withRaw)), { allowUnknownOutputs: true }).id, withRaw.txid);
+assert.throws(() => D.buildPsbt({ ...params, utxos: coin, rawTx: {} }), /missing/);
+assert.throws(() => D.buildPsbt({ ...params, utxos: [{ ...coin[0], value: 19999 }], rawTx: { [fund.id]: prevHex } }), /does not match the coin/);
+assert.throws(() => D.buildPsbt({ ...params, utxos: [{ ...coin[0], txid: '22'.repeat(32) }], rawTx: { ['22'.repeat(32)]: prevHex } }), /does not match its id/);
+
 console.log('deposit-core: all checks passed');

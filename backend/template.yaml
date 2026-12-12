@@ -279,6 +279,7 @@ Resources:
         BtcFees: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: GET, Path: /v1/btc/fees}}
         BtcUtxos: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: GET, Path: "/v1/btc/address/{address}/utxo"}}
         BtcTx: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: GET, Path: "/v1/btc/tx/{txid}"}}
+        BtcTxHex: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: GET, Path: "/v1/btc/tx/{txid}/hex"}}
         BtcBroadcast: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: POST, Path: /v1/btc/tx}}
 
   ApiLogGroup:

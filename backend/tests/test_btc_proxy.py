@@ -160,3 +160,18 @@ def test_indexers_must_be_https(monkeypatch):
     monkeypatch.setenv("BTC_INDEXERS", "http://x.example")
     with pytest.raises(Exception):
         btc.indexers()
+
+
+def test_tx_hex(monkeypatch):
+    txid = "cd" * 32
+    Upstream(monkeypatch, {(A, "/tx/%s/hex" % txid): (200, b"0200aabb\n")})
+    status, body = route("GET /v1/btc/tx/{txid}/hex", {"txid": txid})
+    assert status == 200 and body["hex"] == "0200aabb"
+
+
+def test_tx_hex_unknown_and_garbage(monkeypatch):
+    txid = "cd" * 32
+    Upstream(monkeypatch, {(A, "/tx/%s/hex" % txid): (404, b"Transaction not found")})
+    assert route("GET /v1/btc/tx/{txid}/hex", {"txid": txid})[0] == 404
+    Upstream(monkeypatch, {(A, "/tx/%s/hex" % txid): (200, b"<html>")})
+    assert route("GET /v1/btc/tx/{txid}/hex", {"txid": txid})[0] == 502

@@ -221,12 +221,12 @@
   /* ── amount, preview ── */
   const feeRate = () => Math.max(fees[$('speed').value], CFG.minFeeRateSatVb);
 
-  async function preview() {
+  async function preview(rawTx) {
     const sats = D.parseBtc($('amount').value);
     if (sats < BigInt(CFG.minDepositSats)) throw new Error('Minimum deposit is ' + D.formatBtc(CFG.minDepositSats) + ' BTC.');
     const built = D.buildPsbt({ utxos, amount: sats, feeRate: feeRate(), dust: BigInt(CFG.changeDustSats),
       fromScript: bitcoin.script, payoutScript: wrapper.payoutScript, chainId: NET.chainId,
-      reserve: wrapper.reserve, recipient: account });
+      reserve: wrapper.reserve, recipient: account, rawTx });
     const gross = ethers.BigNumber.from((sats * D.SAT).toString());
     const fee = await contract(wrapper.pool, POOL_ABI).previewDirectDepositFee(gross);
     return { sats, built, gross, net: gross.sub(fee) };
@@ -265,16 +265,28 @@
     try {
       /* Fresh coins and fees right before building, so the quoted txid spends what exists now. */
       await useBitcoin(bitcoin);
-      const p = await preview();
+      const first = await preview();
+      /* Full previous transactions of the selected coins, then the same (deterministic) selection again. */
+      const rawTx = {};
+      for (const u of first.built.inputs) {
+        if (!rawTx[u.txid]) rawTx[u.txid] = (await api('/btc/tx/' + u.txid + '/hex')).hex;
+      }
+      const p = await preview(rawTx);
+      if (p.built.txid !== first.built.txid) throw new Error('Coin selection changed; try again.');
       pending = p;
-      const reserve = contract(wrapper.reserve, RESERVE_ABI, App.signer());
-      status(st, 'Step 1 of 2: confirm the terms in your wallet (an Ethereum transaction)…');
-      const tx = await reserve.lockDirectDepositQuote(txidBytes(p.built.txid), p.built.vout, p.sats.toString(), p.net);
-      status(st, 'Step 1 of 2: waiting for Ethereum…', null, { href: NET.explorerUrl + '/tx/' + tx.hash, text: tx.hash });
-      const receipt = await tx.wait(CFG.quoteConfirmations);
-      if (receipt.status !== 1) throw new Error('The terms were not recorded.');
-      const [qfee, qnet] = await contract(wrapper.reserve, RESERVE_ABI).directDepositQuote(
-        txidBytes(p.built.txid), p.built.vout, account, p.sats.toString());
+      const reader = contract(wrapper.reserve, RESERVE_ABI);
+      const quoted = () => reader.directDepositQuote(txidBytes(p.built.txid), p.built.vout, account, p.sats.toString());
+      let [qfee, qnet] = await quoted();
+      if (qnet.isZero()) {
+        const reserve = contract(wrapper.reserve, RESERVE_ABI, App.signer());
+        status(st, 'Step 1 of 2: confirm the terms in your wallet (an Ethereum transaction)…');
+        const tx = await reserve.lockDirectDepositQuote(txidBytes(p.built.txid), p.built.vout, p.sats.toString(), p.net);
+        status(st, 'Step 1 of 2: waiting for Ethereum…', null, { href: NET.explorerUrl + '/tx/' + tx.hash, text: tx.hash });
+        const receipt = await tx.wait(CFG.quoteConfirmations);
+        if (receipt.status !== 1) throw new Error('The terms were not recorded.');
+        [qfee, qnet] = await quoted();
+      }
+      /* An earlier attempt with the same coins, amount and fee has the same txid: its terms are reused. */
       if (qnet.lt(p.net) || !qfee.add(qnet).eq(p.gross)) throw new Error('Recorded terms differ from the preview.');
 
       status(st, 'Step 2 of 2: confirm sending ' + D.formatBtc(p.sats) + ' BTC in ' + bitcoin.kind + '…');
