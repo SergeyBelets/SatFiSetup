@@ -3,7 +3,7 @@
 
 import logging
 
-from satoshifi.api import monitoring, site
+from satoshifi.api import btc, monitoring, site
 from satoshifi.common.http import ApiError, error
 
 log = logging.getLogger()
@@ -13,6 +13,7 @@ log.setLevel(logging.INFO)
 ROUTES = {}
 ROUTES.update(monitoring.ROUTES)
 ROUTES.update(site.ROUTES)
+ROUTES.update(btc.ROUTES)
 
 
 def handler(event, context):

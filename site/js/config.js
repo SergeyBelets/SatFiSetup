@@ -27,6 +27,22 @@ window.CONFIG = Object.freeze({
     stakingContract: '0x336C3df2DB91aB8641bD22c11A05d52b5Ad2844D',
     ulrToken: '0x553De912f23B5dF3CAb1cA2597ad703d1C616299'
   }),
+  /* BTC -> wrapper deposits. Wrappers are read from the factory; BTC data goes through CONFEDERATION.API_BASE /btc/*. */
+  DEPOSIT: Object.freeze({
+    PAGE_PATH: '/deposit.html',
+    confederationFactory: '0x05975573f38250c4d97771CbDb3cdf85d761E03e',
+    defaultWrapper: 'satfi-m1-conf',
+    zkState: '0x5c7446264557b7E7eb279A772d75b3BE1C75a7a9',
+    eventsFromBlock: 26582182,          /* deployment block of the satfi-m1 reserve */
+    logsChunkBlocks: 10000,
+    minDepositSats: 2000,
+    minFeeRateSatVb: 1,
+    changeDustSats: 294,
+    quoteConfirmations: 1,
+    statusRefreshSeconds: 30,
+    bitcoinScope: 'bip122:000000000019d6689c085ae165831e93',
+    bitcoinExplorerTx: 'https://mempool.space/tx/'
+  }),
   CONFEDERATION: Object.freeze({
     API_BASE: 'https://api.btcyield.online/v1',
     SITE_ORIGIN: 'https://btcyield.online',

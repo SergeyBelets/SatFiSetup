@@ -16,7 +16,7 @@ cd backend
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r src/requirements.txt -r requirements-dev.txt
 pytest -q                                   # Python side
-(cd tests/js && npm install --no-audit --no-fund && node check_vectors.js)   # JS side
+(cd tests/js && npm install --no-audit --no-fund && node check_vectors.js && node check_deposit_core.js)   # JS side
 ```
 
 `tests/vectors/make_vectors.py` regenerates the vectors. Its keys are derived

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deposit bitcoin — BTCyield</title>
+  <meta name="description" content="Wrap bitcoin into BTCY from MetaMask or Trust Wallet.">
+  <link rel="icon" href="/favicon.ico">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=511e534d4788">
+</head>
+<body>
+
+  <nav class="nav" id="nav">
+    <div class="nav-inner">
+      <a href="index.html" class="nav-brand">BTC<span>yield</span></a>
+      <button class="mobile-toggle" aria-label="Menu"><span></span><span></span><span></span></button>
+      <div class="nav-links">
+        <a href="index.html#how">How it works</a>
+        <a href="index.html#streams">Streams</a>
+        <a href="deposit.html">Deposit</a>
+        <a href="staking.html">Staking</a>
+        <a href="satoshifi-whitepaper.html">Whitepaper</a>
+        <button class="wallet-btn" data-wallet-button>
+          <span class="wallet-icon"></span>
+          <span class="wallet-label">Connect Wallet</span>
+        </button>
+        <a href="confederation.html" class="nav-cta">Confederation →</a>
+      </div>
+    </div>
+  </nav>
+  <div class="nav-overlay" id="nav-overlay"></div>
+
+  <main class="page">
+    <div class="container">
+      <span class="section-label">Deposit</span>
+      <h1>Wrap bitcoin</h1>
+      <p class="page-sub">Send bitcoin to the confederation and receive the wrapper on your Ethereum address. Two confirmations in your wallet: the terms on Ethereum, then the bitcoin.</p>
+      <div class="status" id="page-status" role="status" aria-live="polite"></div>
+
+      <div id="ctx-connect" class="ctx">
+        <div class="panel">
+          <h2>Connect your wallet</h2>
+          <p>MetaMask or Trust Wallet, with both Ethereum and Bitcoin accounts.</p>
+          <button type="button" class="btn" data-wallet-button><span class="wallet-label">Connect Wallet</span></button>
+        </div>
+      </div>
+
+      <div id="ctx-deposit" class="ctx" hidden>
+        <div class="panel">
+          <h2>Receive</h2>
+          <dl class="kv">
+            <dt>Wrapper arrives at</dt><dd id="recipient"></dd>
+          </dl>
+          <div class="field" style="margin-top:1rem">
+            <label for="wrapper">Wrapper</label>
+            <select id="wrapper"></select>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Send</h2>
+          <dl class="kv" id="btc-info"></dl>
+          <div id="btc-connect"><div class="dash-controls" id="btc-wallets"></div></div>
+          <div class="status" id="btc-status" role="status" aria-live="polite"></div>
+
+          <div id="amount-panel" hidden>
+            <div class="field" style="margin-top:1rem">
+              <label for="amount">Amount, BTC</label>
+              <input type="text" id="amount" inputmode="decimal" autocomplete="off" placeholder="0.001">
+              <p class="hint"><button type="button" class="btn btn-ghost btn-small" id="max">Max</button></p>
+            </div>
+            <p class="status error" id="amount-error" role="alert"></p>
+            <dl class="kv" id="preview"></dl>
+            <details style="margin-top:1rem">
+              <summary class="hint">Settings</summary>
+              <div class="field" style="margin-top:.8rem">
+                <label for="speed">Network fee</label>
+                <select id="speed">
+                  <option value="cheap" selected>Cheapest (about a day)</option>
+                  <option value="normal">Normal (about an hour)</option>
+                  <option value="fast">Fast (next block)</option>
+                </select>
+              </div>
+            </details>
+            <button type="button" class="btn" id="wrap" disabled style="margin-top:1rem">Wrap</button>
+            <div class="status" id="wrap-status" role="status" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Your deposits</h2>
+          <ul class="event-list" id="deposits"></ul>
+          <div class="status" id="deposits-status" role="status" aria-live="polite"></div>
+          <p class="hint">Bitcoin needs 6 confirmations, then the operator issues the wrapper: usually 1.5–2 hours in total. <button type="button" class="btn btn-ghost btn-small" id="add-token">Add wrapper to wallet</button></p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div class="wallet-modal-overlay" id="wallet-modal">
+    <div class="wallet-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title">
+      <button class="wallet-modal-close" id="wallet-modal-close" aria-label="Close">×</button>
+      <h3 id="wallet-modal-title">Connect Wallet</h3>
+      <p>Choose your browser wallet. BTCyield works on Ethereum mainnet.</p>
+      <div class="wallet-option" data-wallet="metamask">
+        <div class="wallet-option-icon mm">🦊</div>
+        <div><div class="wallet-option-name">MetaMask</div><div class="wallet-option-desc">Browser extension, also with a hardware wallet</div></div>
+      </div>
+      <div class="wallet-option" data-wallet="trust">
+        <div class="wallet-option-icon tw">🛡️</div>
+        <div><div class="wallet-option-name">Trust Wallet</div><div class="wallet-option-desc">Browser extension or the Trust Wallet app browser</div></div>
+      </div>
+      <div class="wallet-option" data-wallet="rabby">
+        <div class="wallet-option-icon rb">💎</div>
+        <div><div class="wallet-option-name">Rabby</div><div class="wallet-option-desc">Browser extension wallet</div></div>
+      </div>
+      <div class="wallet-option" data-wallet="coinbase">
+        <div class="wallet-option-icon cb">🔵</div>
+        <div><div class="wallet-option-name">Coinbase Wallet</div><div class="wallet-option-desc">Browser extension wallet</div></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/lib/ethers-5.7.2.umd.min.js"></script>
+  <script src="js/lib/satfi-btc-lib-1.0.0.min.js?v=6e4eb81edc51"></script>
+  <script src="js/config.js?v=192616fcf7fc"></script>
+  <script src="js/app.js?v=862657d001b5"></script>
+  <script src="js/deposit-core.js?v=b5567e5cdef7"></script>
+  <script src="js/deposit.js?v=60deb73b3762"></script>
+</body>
+</html>

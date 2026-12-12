@@ -30,6 +30,10 @@ Parameters:
   HostedZoneId:
     Type: String
     Default: ""
+  BtcIndexers:
+    Type: String
+    Default: "https://mempool.space/api,https://blockstream.info/api"
+    Description: Esplora indexers for the deposit page proxy, comma-separated, in order of preference
 
 Conditions:
   HasDomain: !Not [!Equals [!Ref ApiDomain, ""]]
@@ -58,6 +62,7 @@ Globals:
         T_REPORTS: !Ref ReportsTable
         T_EVENTS: !Ref EventsTable
         T_NONCES: !Ref NoncesTable
+        BTC_INDEXERS: !Ref BtcIndexers
 
 Resources:
   # --- Tables (spec section 6) ---------------------------------------------
@@ -271,6 +276,10 @@ Resources:
         OpStatus: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: GET, Path: /v1/operator/status}}
         OpState: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: PUT, Path: /v1/operator/state}}
         OpEvents: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: POST, Path: /v1/operator/events}}
+        BtcFees: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: GET, Path: /v1/btc/fees}}
+        BtcUtxos: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: GET, Path: "/v1/btc/address/{address}/utxo"}}
+        BtcTx: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: GET, Path: "/v1/btc/tx/{txid}"}}
+        BtcBroadcast: {Type: HttpApi, Properties: {ApiId: !Ref HttpApi, Method: POST, Path: /v1/btc/tx}}
 
   ApiLogGroup:
     Type: AWS::Logs::LogGroup

@@ -1,0 +1,195 @@
+"""tools/satoshifi_minter.py: deposit discovery, waiting rules, fixed deadline, execute retries, alerts."""
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("satoshifi_minter", ROOT / "tools" / "satoshifi_minter.py")
+minter = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(minter)
+
+SCRIPT = "5120" + "81" * 32
+TXID = "ab" * 31 + "cd"
+RCPT = "0x200e2E1cEFD40708a43Fa4ec88D6C9c3FcBEBc58"
+
+
+class FakeChain:
+    def __init__(self):
+        self.block, self.depth = 1000, 6
+        self.quotes = [dict(txid=TXID, vout=0, recipient=RCPT, satoshis=2000, block=990)]
+        self.outputs = {}          # (txid, vout) -> (confirmations, script, sats)
+        self.issued = set()
+        self.scans = []
+
+    def snapshot(self):
+        return dict(block=self.block, depth=self.depth, script=SCRIPT)
+
+    def events(self, snap, start, end):
+        self.scans.append((start, end))
+        return [q for q in self.quotes if start <= q["block"] <= end]
+
+    def consumed(self, snap, txid, vout):
+        return (txid, vout) in self.issued
+
+    def txout(self, txid, vout):
+        return self.outputs.get((txid, vout))
+
+
+class FakeSDK:
+    def __init__(self, answers):
+        self.answers = {k: list(v) for k, v in answers.items()}
+        self.calls = []
+
+    def __call__(self, argv):
+        action = argv[2]
+        self.calls.append(argv)
+        answer = self.answers[action].pop(0)
+        return (1 if answer.get("status") == "ERROR" else 0), answer
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1_800_000_000
+
+    def __call__(self):
+        return self.t
+
+
+def args(tmp_path, **over):
+    rpc = tmp_path / "rpc"
+    rpc.write_text("https://rpc.example/SECRET\n")
+    argv = ["--reserve", "0x8C277b3E253e70ddd295Fa18AC83a15b3c8Ea265", "--from-block", "900", "--logs-chunk", "100",
+            "--rpc-file", str(rpc), "--confirmations", "12", "--board", "0xb", "--signing-board", "0xs",
+            "--role", "btc_ceremony", "--state", "btc.enc", "--password-file", "pw", "--identity-file", "id.json",
+            "--frost-signer", "frost-signer", "--bitcoin-rpc", "http://127.0.0.1:8332", "--bitcoin-cookie", "c",
+            "--progress", str(tmp_path / "minter.json"), "--lock", str(tmp_path / "lock"), "--interval", "30",
+            "--deadline-seconds", "86400", "--unseen-alert-seconds", "7200"]
+    for k, v in over.items():
+        argv += ["--" + k.replace("_", "-")] + ([] if v is True else [str(v)])
+    return minter.parse(argv)
+
+
+def make(tmp_path, answers=None, **over):
+    chain, sdk, clock = FakeChain(), FakeSDK(answers or {}), Clock()
+    m = minter.Minter(args(tmp_path, **over), chain=chain, cli=sdk, now=clock)
+    return m, chain, sdk, clock
+
+
+def entry(m):
+    return m.progress.data["%s:0" % TXID]
+
+
+def test_waits_for_depth_then_proposes_with_saved_deadline(tmp_path):
+    m, chain, sdk, clock = make(tmp_path, {"btc-mint-propose": [{"status": "AWAITING_PARTICIPANTS", "session": 77}]})
+    m.tick()
+    assert entry(m)["phase"] == "wait" and sdk.calls == []                 # not seen on Bitcoin yet
+    chain.outputs[(TXID, 0)] = (5, SCRIPT, 2000)
+    m.tick()
+    assert entry(m)["phase"] == "wait" and sdk.calls == []                 # 5 of 6 confirmations
+    chain.outputs[(TXID, 0)] = (6, SCRIPT, 2000)
+    m.tick()
+    e = entry(m)
+    assert e["phase"] == "execute" and e["session"] == 77 and e["deadline"] == clock.t + 86400
+    argv = sdk.calls[0]
+    assert argv[argv.index("--amount") + 1] == str(2000 * 10**10)
+    assert argv[argv.index("--txid") + 1] == TXID and argv[argv.index("--deadline") + 1] == str(e["deadline"])
+    saved = json.loads(Path(m.a.progress).read_text())
+    assert saved["%s:0" % TXID]["deadline"] == e["deadline"] and saved["_scanned_to"] == 1000
+
+
+def test_execute_waits_then_finishes_and_repeats_same_deadline(tmp_path):
+    m, chain, sdk, clock = make(tmp_path, {
+        "btc-mint-propose": [{"status": "AWAITING_PARTICIPANTS", "session": 5}],
+        "btc-mint-execute": [{"status": "ERROR", "code": "BTC_MINT_AUTHORIZATION_NOT_APPROVED"},
+                             {"status": "ERROR", "code": "BTC_MINT_PROOF_OR_ALLOCATION"},
+                             {"status": "BTC_FUNDING_EXECUTED", "session": 5}]})
+    chain.outputs[(TXID, 0)] = (6, SCRIPT, 2000)
+    m.tick()                                   # propose
+    deadline = entry(m)["deadline"]
+    clock.t += 600
+    m.tick(); m.tick(); m.tick()               # two waits, then executed
+    assert entry(m)["phase"] == "done" and "alerted" not in entry(m)
+    assert all(a[a.index("--deadline") + 1] == str(deadline) for a in sdk.calls)
+    m.tick()
+    assert len(sdk.calls) == 4                 # nothing more once done
+
+
+def test_consumed_deposit_closes_without_sdk(tmp_path):
+    m, chain, sdk, _ = make(tmp_path)
+    chain.issued.add((TXID, 0))
+    m.tick()
+    assert entry(m)["phase"] == "done" and sdk.calls == []
+
+
+def test_mismatching_output_alerts_once_and_never_proposes(tmp_path, capsys):
+    m, chain, sdk, _ = make(tmp_path)
+    chain.outputs[(TXID, 0)] = (9, SCRIPT, 1999)
+    m.tick(); m.tick()
+    assert sdk.calls == [] and entry(m)["alerted"] == "BTC_DEPOSIT_OUTPUT_MISMATCH"
+    assert capsys.readouterr().out.count("BTC_DEPOSIT_OUTPUT_MISMATCH") == 1
+
+
+def test_unseen_deposit_alerts_after_timeout(tmp_path):
+    m, chain, sdk, clock = make(tmp_path)
+    m.tick()
+    assert "alerted" not in entry(m)
+    clock.t += 7201
+    m.tick()
+    assert entry(m)["alerted"] == "BTC_DEPOSIT_NOT_SEEN" and entry(m)["phase"] == "wait"
+
+
+def test_rejected_propose_alerts_and_retries(tmp_path):
+    m, chain, sdk, _ = make(tmp_path, {"btc-mint-propose": [{"status": "ERROR", "code": "BTC_MINT_DEPOSIT_COMMITMENT"},
+                                                            {"status": "ERROR", "code": "EVM_RPC_BEHIND"},
+                                                            {"status": "AWAITING_PARTICIPANTS", "session": 9}]})
+    chain.outputs[(TXID, 0)] = (7, SCRIPT, 2000)
+    m.tick()
+    assert entry(m)["alerted"] == "propose: BTC_MINT_DEPOSIT_COMMITMENT" and entry(m)["phase"] == "propose"
+    m.tick()
+    assert entry(m)["phase"] == "propose"
+    m.tick()
+    assert entry(m)["phase"] == "execute" and "alerted" not in entry(m)
+
+
+def test_deadline_passed_stops_execute(tmp_path):
+    m, chain, sdk, clock = make(tmp_path, {"btc-mint-propose": [{"status": "AWAITING_PARTICIPANTS", "session": 1}]})
+    chain.outputs[(TXID, 0)] = (6, SCRIPT, 2000)
+    m.tick()
+    clock.t += 86401
+    m.tick()
+    assert entry(m)["alerted"] == "MINT_DEADLINE_PASSED" and len(sdk.calls) == 1
+
+
+def test_scanning_resumes_after_last_block(tmp_path):
+    m, chain, _, _ = make(tmp_path)
+    m.tick()
+    chain.block = 1010
+    chain.quotes.append(dict(txid="ef" * 32, vout=2, recipient=RCPT, satoshis=5000, block=1005))
+    m2 = minter.Minter(m.a, chain=chain, cli=FakeSDK({}), now=Clock())     # restart from the saved file
+    m2.tick()
+    assert chain.scans == [(900, 1000), (1001, 1010)]
+    assert m2.progress.data["%s:2" % ("ef" * 32)]["satoshis"] == 5000
+
+
+def test_dry_run_prints_commands_without_rpc_secret(tmp_path, capsys):
+    m, chain, sdk, _ = make(tmp_path, dry_run=True)
+    chain.outputs[(TXID, 0)] = (6, SCRIPT, 2000)
+    m.tick()
+    out = capsys.readouterr().out
+    assert "btc-mint-propose" in out and "SECRET" not in out and sdk.calls == []
+    assert entry(m)["phase"] == "propose"
+
+
+def test_pass_error_is_logged_not_raised(tmp_path, capsys):
+    m, chain, _, _ = make(tmp_path)
+    chain.snapshot = lambda: (_ for _ in ()).throw(ConnectionError("rpc down"))
+    m.tick()
+    assert '"status": "ERROR"' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("bad", [{"deadline_seconds": 600}, {"deadline_seconds": 700000}, {"sign_roles": "conf_ceremony"}])
+def test_argument_checks(tmp_path, bad):
+    with pytest.raises(SystemExit):
+        args(tmp_path, **bad)
