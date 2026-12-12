@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # satfi-m1, custodian machine, run once: bash ~/satfi-sdk/tools/satfi-m1-custodian-update.sh
-#   1. Archive RPC -> Infura: asks for the Infura key (hidden input, never printed), checks that it answers
+#   1. Archive RPC -> Infura: takes the key from INFURA_KEY or asks for it (hidden input, never printed), checks it answers
 #      old eth_getLogs on Ethereum mainnet, keeps the previous file as evm-rpc.url.bak-<time>, restarts the router.
 #   2. Bitcoin registry: inspect-bitcoin-registry, checks the result against the published satfi-m1 values,
 #      then trust-bitcoin-registry with that fingerprint. Writes only the local btc_ceremony state.
@@ -33,7 +33,8 @@ PY
 }
 
 echo "== 1/2 archive RPC -> Infura"
-printf "Infura API key (input hidden): "; read -rs KEY < /dev/tty; echo
+if [ -n "${INFURA_KEY:-}" ]; then KEY="$INFURA_KEY"; unset INFURA_KEY
+else printf "Infura API key (input hidden): "; read -rs KEY < /dev/tty; echo; fi
 [[ "$KEY" =~ ^[0-9a-f]{32}$ ]] || { echo "STOP: the key must be 32 lowercase hex characters"; exit 1; }
 URL="https://mainnet.infura.io/v3/$KEY"; unset KEY
 [ "$(rpc "$URL" eth_chainId '[]')" = '"0x1"' ] || { echo "STOP: not Ethereum mainnet"; exit 1; }
