@@ -42,10 +42,16 @@ STATE_BLOCK_ARG = {"eth_getBalance": 1, "eth_getCode": 1, "eth_getStorageAt": 2,
 # transaction a few days old, and the SDK must re-check the receipts of its earlier transactions.
 ARCHIVE_METHODS = {"eth_getTransactionReceipt", "eth_getTransactionByHash"}
 HEAD_TTL = 6.0
+# Archive spending guard. Infura bills credits per method and resets the daily quota at 00:00 UTC; an
+# exhausted key answers HTTP 402 for everything until then. The router counts the credits it sends to
+# the archive, logs them every --usage-log-seconds, and refuses archive calls (a visible router error,
+# never a silent switch to another upstream) once --archive-daily-credits is reached for the UTC day.
+CREDITS = {"eth_getLogs": 255}
+DEFAULT_CREDITS = 80
 
 
 class Router:
-    def __init__(self, current, archive, depth, logs_depth, timeout=60):
+    def __init__(self, current, archive, depth, logs_depth, timeout=60, daily_credits=None, clock=time.time):
         for value in (depth, logs_depth):
             if not isinstance(value, int) or isinstance(value, bool) or value < 0:
                 raise ValueError("ROUTER_ARCHIVE_DEPTH_INVALID")
@@ -54,6 +60,30 @@ class Router:
         self.current, self.archive, self.depth, self.timeout = current, archive, depth, timeout
         self.logs_depth = logs_depth
         self._head, self._head_at, self._lock = None, 0.0, threading.Lock()
+        if daily_credits is not None and (not isinstance(daily_credits, int) or daily_credits < 1):
+            raise ValueError("ROUTER_ARCHIVE_BUDGET_INVALID")
+        self.daily_credits, self.clock = daily_credits, clock
+        self._day, self.credits, self.calls, self.refused = None, 0, {}, 0
+        self._usage_lock = threading.Lock()
+
+    def charge(self, calls):
+        """Count archive calls of the current UTC day; refuse the whole request beyond the budget."""
+        day = int(self.clock() // 86400)
+        cost = sum(CREDITS.get(c.get("method"), DEFAULT_CREDITS) for c in calls)
+        with self._usage_lock:
+            if day != self._day:
+                self._day, self.credits, self.calls, self.refused = day, 0, {}, 0
+            if self.daily_credits is not None and self.credits + cost > self.daily_credits:
+                self.refused += len(calls)
+                raise ValueError("ARCHIVE_DAILY_BUDGET_EXHAUSTED")
+            self.credits += cost
+            for c in calls:
+                self.calls[c.get("method")] = self.calls.get(c.get("method"), 0) + 1
+
+    def usage(self):
+        with self._usage_lock:
+            return dict(status="ARCHIVE_USAGE", utc_day=self._day, credits=self.credits,
+                        budget=self.daily_credits, refused=self.refused, calls=dict(sorted(self.calls.items())))
 
     def post(self, url, payload):
         request = urllib.request.Request(url, data=json.dumps(payload).encode(),
@@ -108,6 +138,8 @@ class Router:
             if not items:
                 continue
             url = self.current if name == "current" else self.archive
+            if name == "archive":
+                self.charge([c for _, c in items])
             answer = self.post(url, [c for _, c in items] if isinstance(payload, list) else items[0][1])
             answer = answer if isinstance(answer, list) else [answer]
             by_id = {json.dumps(a.get("id")): a for a in answer}
@@ -148,13 +180,25 @@ def main(argv=None):
     a.add_argument("--logs-archive-depth", type=int, required=True,
                    help="log filters starting this many blocks or more below the head go to the archive provider")
     a.add_argument("--port", type=int, required=True)
+    a.add_argument("--archive-daily-credits", type=int,
+                   help="refuse archive calls beyond this many provider credits per UTC day")
+    a.add_argument("--usage-log-seconds", type=int, default=600, help="how often archive usage is logged")
     args = a.parse_args(argv)
     archive = open(args.archive_file).read().strip()
     if not args.current.startswith("https://") or not archive.startswith("https://"):
         sys.exit("both upstreams must be https://")
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(Router(args.current, archive, args.archive_depth, args.logs_archive_depth)))
+    router = Router(args.current, archive, args.archive_depth, args.logs_archive_depth,
+                    daily_credits=args.archive_daily_credits)
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(router))
     print(json.dumps({"status": "ROUTER_LISTENING", "port": args.port, "archive_depth": args.archive_depth,
-                      "logs_archive_depth": args.logs_archive_depth}), flush=True)
+                      "logs_archive_depth": args.logs_archive_depth,
+                      "archive_daily_credits": args.archive_daily_credits}), flush=True)
+
+    def report():
+        while True:
+            time.sleep(args.usage_log_seconds)
+            print(json.dumps(dict(router.usage(), at=time.strftime("%Y-%m-%dT%H:%M:%S%z"))), flush=True)
+    threading.Thread(target=report, daemon=True).start()
     server.serve_forever()
 
 

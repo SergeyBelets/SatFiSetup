@@ -127,3 +127,43 @@ def test_a_positive_state_depth_keeps_recent_pinned_reads_on_the_public_node():
     x.head = lambda: 1000
     assert x.target(call("eth_call", {"to": "0x1"}, hex(1000 - 89))) == "current"
     assert x.target(call("eth_call", {"to": "0x1"}, hex(1000 - 90))) == "archive"
+
+
+def test_archive_credits_are_counted_and_capped_per_utc_day():
+    now = [86400 * 20000 + 100]
+    x = router.Router("http://current", "http://archive", 32, 5000, daily_credits=500, clock=lambda: now[0])
+    x.head = lambda: 1000
+    sent = []
+    x.post = lambda url, payload: sent.append(url) or (
+        [dict(id=c["id"], result="0x") for c in payload] if isinstance(payload, list) else dict(id=payload["id"], result="0x"))
+    old = call("eth_call", {}, hex(900))
+    x.handle(old)                                           # 80
+    x.handle(call("eth_getLogs", {"fromBlock": "earliest"}))  # 255
+    x.handle(call("eth_call", {}, hex(995)))                # recent: public node, free
+    assert x.usage()["credits"] == 335 and x.usage()["calls"] == {"eth_call": 1, "eth_getLogs": 1}
+    x.handle(old)                                           # 415
+    x.handle(old)                                           # 495
+    with pytest.raises(ValueError, match="ARCHIVE_DAILY_BUDGET_EXHAUSTED"):
+        x.handle(old)                                       # 495 + 80 > 500: refused, not sent elsewhere
+    assert sent.count("http://archive") == 4 and x.usage()["refused"] == 1
+    now[0] += 86400                                         # next UTC day: a fresh budget
+    x.handle(old)
+    assert x.usage()["credits"] == 80 and x.usage()["refused"] == 0
+
+
+def test_no_budget_means_counting_only():
+    x = router.Router("http://current", "http://archive", 0, 5000)
+    x.head = lambda: 1000
+    x.post = lambda url, payload: dict(id=payload["id"], result="0x")
+    for _ in range(100):
+        x.handle(call("eth_call", {}, hex(900)))
+    assert x.usage()["credits"] == 8000 and x.usage()["budget"] is None
+
+
+def test_release_budget_and_supervisor_pass_it():
+    import json
+    config = json.loads((ROOT / "tools" / "satoshifi-start.json").read_text())
+    assert config["evm_router_archive_daily_credits"] == 5000000
+    assert '--archive-daily-credits "$(cfg evm_router_archive_daily_credits)"' in (ROOT / "tools/satoshifi-run.sh").read_text()
+    with pytest.raises(ValueError, match="BUDGET_INVALID"):
+        router.Router("http://current", "http://archive", 0, 5000, daily_credits=0)
