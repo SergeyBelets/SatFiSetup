@@ -83,7 +83,7 @@ def test_the_archive_depth_is_a_required_launch_argument(tmp_path, capsys):
 def test_launch_scripts_pass_the_configured_depth():
     import json
     config = json.loads((ROOT / "tools" / "satoshifi-start.json").read_text())
-    assert config["evm_router_archive_depth"] == 0
+    assert config["evm_router_archive_depth"] == 32  # confirmed-head reads stay on the public node
     assert config["evm_router_logs_archive_depth"] == 5000
     for script in ("satoshifi-run.sh", "satoshifi-start.sh"):
         text = (ROOT / "tools" / script).read_text()

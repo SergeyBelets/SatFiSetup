@@ -28,9 +28,11 @@ STATE_BLOCK_ARG = {"eth_getBalance": 1, "eth_getCode": 1, "eth_getStorageAt": 2,
                    "eth_getTransactionCount": 1, "eth_getProof": 2}
 # The public node keeps recent state only: probed 2026-12-08, publicnode answered state reads up to
 # 100 blocks below the head and HTTP 403 from 104 on, but not on every backend behind the name. A read
-# pinned to a block at least --archive-depth below the head goes to the archive provider. The release
-# keeps 0 (satoshifi-start.json evm_router_archive_depth): every pinned state read goes to the archive,
-# the behaviour the launch has run on; a positive depth keeps recent pinned reads on the public node.
+# pinned to a block at least --archive-depth below the head goes to the archive provider. The launch
+# ran on 0 (every pinned state read to the archive); since 13 Dec the release uses 32
+# (satoshifi-start.json evm_router_archive_depth): reads at the confirmed head (12 blocks) stay on the
+# public node, and the paid archive serves only older state. Infura's daily credits were exhausted by
+# pinned reads at the head.
 # Event logs reach further back but not to the start: probed 2026-12-09, publicnode answered
 # eth_getLogs 10000 blocks below the head and HTTP 403 ("Archive requests require a personal token")
 # from 20000. A log filter starting --logs-archive-depth blocks or more below the head, at "earliest",

@@ -112,10 +112,34 @@ def read_sessions(rpc, board_address, confirmations):
     return out
 
 
+class IntentReader:
+    """read_sessions with memory: the board's intent list is append-only and a published intent never
+    changes, so each index and each intent is read once per process. A pass then costs the confirmed
+    head and intentCount() only, instead of two archive calls per intent ever published."""
+
+    def __init__(self):
+        self.sessions, self.intents = [], {}
+
+    def __call__(self, rpc, board_address, confirmations):
+        from web3 import Web3
+        from signer_agent.evm_network import read_block
+        w3 = Web3(Web3.HTTPProvider(rpc, request_kwargs=dict(timeout=30)))
+        block = read_block(w3, confirmations)
+        board = w3.eth.contract(address=Web3.to_checksum_address(board_address), abi=BOARD_ABI)
+        count = board.functions.intentCount().call(block_identifier=block.number)
+        for i in range(len(self.sessions), count):
+            self.sessions.append(int(board.functions.intentSessions(i).call(block_identifier=block.number)))
+        for session in self.sessions:
+            if session not in self.intents:
+                raw = board.functions.intents(session).call(block_identifier=block.number)
+                self.intents[session] = json.loads(bytes(raw).decode())
+        return [(session, self.intents[session]) for session in self.sessions]
+
+
 class Signer:
-    def __init__(self, a, *, sessions=read_sessions, cli=run_cli):
+    def __init__(self, a, *, sessions=None, cli=run_cli):
         self.a = a
-        self.read_sessions = sessions
+        self.read_sessions = sessions or IntentReader()
         self.cli = cli
         self.progress = Progress(a.progress)
         # Roles are stated explicitly: a state file alone does not prove membership (the operator's
