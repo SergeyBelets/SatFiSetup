@@ -539,6 +539,99 @@ def _operation(client, a):
     return dict(status="AWAITING_PARTICIPANTS", session=str(session), operation_hash=Web3.to_hex(op))
 
 
+WITHDRAWAL_HELPER = "getProcessWithdrawalOperationHash"
+
+
+def _withdrawal(client, a):
+    """FROST and custodian approval of one accepted S -> BTC request (`processWithdrawal`).
+
+    `withdrawal-status` only reads. `withdrawal-propose` opens a FROST session bound to the pool's
+    own operation hash and publishes the intent; every signer reviews it independently
+    (`sign-evm`, then `approve-custodian`). `withdrawal-process` authorizes the finalized session
+    and prepares the request. The Bitcoin payment is the separate `dkg btc-*` sequence.
+    """
+    from .onchain_transport import board_at, can_publish_intent
+
+    if a.withdrawal is None:
+        raise ValueError("S_WITHDRAWAL_ID_REQUIRED")
+    w3, at = client.w3, client.block.number
+    pool = client.contracts["conf_pool"]
+    wid = number(a.withdrawal)
+    if wid >= client.read(pool, "withdrawalCounter"):
+        raise ValueError("S_WITHDRAWAL_UNKNOWN")
+    request = client.read(pool, "getWithdrawal", wid)
+    if request[2] == 0:
+        raise ValueError("S_WITHDRAWAL_UNKNOWN")
+    op = bytes(client.read(pool, WITHDRAWAL_HELPER, wid))
+    if op != bytes(request[8]):
+        raise ValueError("OPERATION_PARAMETERS_MISMATCH")
+    auth_address = client.read(pool, "frostMultisig")
+    auth = _contract(w3, auth_address, "DKGAuthorization", at)
+    _add(client, "authorization", auth, "DKGAuthorization")
+    coordinator = _contract(w3, _read(auth, at, "coordinator"), "FROSTCoordinator", at)
+    _add(client, "coordinator", coordinator, "FROSTCoordinator")
+    escrow_address = client.read(pool, "withdrawalEscrow")
+    escrow = _contract(w3, escrow_address, "BitcoinWithdrawalEscrowV2", at)
+    key = bytes(_read(escrow, at, "requestKey", pool.address, wid))
+    escrow_request = _read(escrow, at, "getRequest", key)
+    approved = bool(_read(auth, at, "isOperationApproved", op, pool.address))
+    state = dict(
+        withdrawal=str(wid), requester=request[0], shares=str(request[2]), principal=str(request[3]),
+        script=Web3.to_hex(bytes(request[4])), operation_hash=Web3.to_hex(op), request_key=Web3.to_hex(key),
+        escrow_state=str(escrow_request[7]), escrow_batch=Web3.to_hex(bytes(escrow_request[6])),
+        cancelled=client.read(pool, "withdrawalCancelled", wid), prepared=client.read(pool, "withdrawalPrepared", wid),
+        processed=request[6], authorized=approved,
+    )
+    if a.action == "withdrawal-status":
+        client.stable()
+        return dict(status="OK", **state)
+    if state["cancelled"] or state["processed"]:
+        client.stable()
+        return dict(status="S_WITHDRAWAL_CLOSED", **state)
+    if state["prepared"]:
+        client.stable()
+        return dict(status="S_WITHDRAWAL_PREPARED", **state)
+    if a.action == "withdrawal-process":
+        if not approved:
+            if a.session is None:
+                raise ValueError("S_WITHDRAWAL_SESSION_REQUIRED")
+            if not a.send:
+                return dict(status="AUTHORIZATION_REQUIRED", **state)
+            authorization = _transact(client, a, "authorization", "authorizeOperation",
+                                      [number(a.session), op, pool.address], suffix="-auth")
+            if authorization["status"] != "VERIFIED":
+                return authorization
+        return _transact(client, a, "conf_pool", "processWithdrawal", [wid], suffix="-exec")
+    if approved:
+        client.stable()
+        return dict(status="S_WITHDRAWAL_AUTHORIZED", **state)
+    if a.deadline is None:
+        raise ValueError("S_WITHDRAWAL_SESSION_DEADLINE_REQUIRED")
+    board = board_at(w3, a.board, client.block)
+    sender = _caller(a)
+    if not can_publish_intent(board, sender, at):
+        raise ValueError("ULR_BOARD_OPERATOR_REQUIRED")
+    _add(client, "board", board, "DKGOnchainBoard")
+    intent = dict(chain_id=client.config["chain_id"], coordinator=coordinator.address, role="conf_ceremony",
+                  target=pool.address, operation_hash=Web3.to_hex(op), artifact="ConfederationPoolV2",
+                  hash_method=WITHDRAWAL_HELPER, hash_args=[str(wid)])
+    client.stable()
+    result = _transact(client, a, "coordinator", "createSessionFromDKG",
+                       [_read(auth, at, "dkgId"), op, pool.address, number(a.deadline)], suffix="-open")
+    if result["status"] != "VERIFIED":
+        return result
+    receipt = w3.eth.get_transaction_receipt(result["tx_hash"])
+    events = coordinator.events.SessionCreated().process_receipt(receipt, errors=DISCARD)
+    if len(events) != 1:
+        raise ValueError("ULR_SESSION_RECEIPT")
+    session = int(events[0]["args"]["sessionId"])
+    published = _transact(client, a, "board", "publishIntent",
+                          [session, canonical(dict(intent, session=str(session))).encode()], suffix="-publish")
+    if published["status"] != "VERIFIED":
+        return published
+    return dict(status="AWAITING_PARTICIPANTS", session=str(session), **state)
+
+
 def _prepare_intent(client, a):
     from .bootstrap_confederation_dao import validate_pass_pricing
 
@@ -640,6 +733,7 @@ def main(argv):
         "stablecoin-prepare", "price",
         "approve-wrap", "wrap", "deposit-quote", "deposit-quote-status", "deposit-preflight", "deposit-recovery-quote",
         "withdraw", "withdraw-quote", "cancel", "delegate", "propose", "execute", "vote", "finalize",
+        "withdrawal-status", "withdrawal-propose", "withdrawal-process",
         "decision-prepare", "custodian-add-prepare", "custodian-remove-prepare", "wrap-pass", "clear-wrap-pass"))
     p.add_argument("--rpc", required=True)
     graph = p.add_mutually_exclusive_group(required=True)
@@ -801,6 +895,8 @@ def main(argv):
                            [address(a.delegate), bytes.fromhex(a.consent.removeprefix("0x"))])
     elif a.action in ("withdraw", "withdraw-quote"):
         result = _withdraw(client, a)
+    elif a.action in ("withdrawal-status", "withdrawal-propose", "withdrawal-process"):
+        result = _withdrawal(client, a)
     else:
         result = _transact(client, a, "conf_pool", "cancelWithdrawal", [number(a.withdrawal)])
     print(json.dumps(result))

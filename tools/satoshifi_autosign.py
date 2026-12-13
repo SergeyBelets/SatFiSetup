@@ -15,12 +15,17 @@ instance is guaranteed by the supervisor's lock. Progress is kept in a small JSO
 does not repeat closed sessions; the cryptographic journals of the SDK stay authoritative.
 """
 import argparse
+import importlib.util
 import json
 import os
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+_spec = importlib.util.spec_from_file_location("satoshifi_btcsign", Path(__file__).resolve().parent / "satoshifi_btcsign.py")
+btcsign = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(btcsign)
 
 BOARD_ABI = [
     {"type": "function", "name": "intentCount", "stateMutability": "view", "inputs": [],
@@ -119,6 +124,10 @@ class Signer:
         missing = [r for r in a.roles if not (Path(a.directory) / (r + ".enc")).is_file()]
         if missing:
             raise SystemExit("AUTOSIGN_ROLE_STATE_MISSING " + " ".join(missing))
+        # Optional: Bitcoin shares of bound S -> BTC payments, in this same loop (satoshifi_btcsign.py).
+        self.payments = (btcsign.PaymentSigner(a, self.progress, rpc_url=self.rpc, cli=cli, outcome=outcome,
+                                               emit=emit, alert=self.alert)
+                         if getattr(a, "btc_escrow", None) else None)
 
     def rpc(self):
         return Path(self.a.rpc_file).read_text().strip()
@@ -186,6 +195,11 @@ class Signer:
             self.alert(entry, session, "NEEDS_HUMAN", "approve: " + status)
 
     def tick(self):
+        self.tick_intents()
+        if self.payments is not None:
+            self.payments.tick()
+
+    def tick_intents(self):
         try:
             published = self.read_sessions(self.rpc(), self.a.board, self.a.confirmations)
         except Exception as exc:
@@ -205,7 +219,7 @@ class Signer:
             self.progress.save()
 
     def run(self):
-        emit(step="start", roles=sorted(self.enrolled), board=self.a.board)
+        emit(step="start", roles=sorted(self.enrolled), board=self.a.board, btc_payments=self.payments is not None)
         while True:
             self.tick()
             time.sleep(self.a.interval)
@@ -229,9 +243,11 @@ def parse(argv):
     p.add_argument("--api", help="satoshifi_api.py for bot events")
     p.add_argument("--event-config")
     p.add_argument("--event-command", choices=("event", "op-event"), default="event")
+    btcsign.add_arguments(p)
     a = p.parse_args(argv)
     if a.event_config and not a.api:
         p.error("--event-config needs --api")
+    btcsign.check_arguments(p, a)
     return a
 
 

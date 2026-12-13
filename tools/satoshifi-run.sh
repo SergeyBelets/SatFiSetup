@@ -30,6 +30,12 @@ cfg() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]
 # Local, per-machine: present only on the mint admission operator (BitcoinMintAdmission.operator()).
 MINTER="$H/minter.json"
 mcfg() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$MINTER" "$1"; }
+# Local, per-machine: present on custodians holding a Bitcoin signer share (sign bound S -> BTC batches).
+PAYMENTS="$H/btc-payments.json"
+pcfg() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$PAYMENTS" "$1"; }
+# Local, per-machine: present only on the operator of S -> BTC withdrawals (next to minter.json).
+WITHDRAWALS="$H/withdrawals.json"
+wcfg() { "$PY" -c "import json,sys;v=json.load(open(sys.argv[1]))[sys.argv[2]];print(' '.join(v) if isinstance(v,list) else v)" "$WITHDRAWALS" "$1"; }
 
 pattern() {
   case "$1" in
@@ -261,6 +267,21 @@ command_for() {
       local router; router="http://127.0.0.1:$(cfg evm_router_port)" || return 1
       if [ "$ROLE" = sign ]; then
         printf '%s\n' "$router" > "$RUN/router.url"
+        local pay draw; pay=(); draw=()
+        if [ -f "$PAYMENTS" ]; then
+          # The minter signs on its own --signing-board; the autosigner gets it explicitly (see below).
+          pay=(--btc-escrow "$(pcfg escrow)" --btc-from-block "$(pcfg from_block)"
+               --btc-logs-chunk "$(pcfg logs_chunk)" --btc-retry-seconds "$(pcfg retry_seconds)")
+        fi
+        if [ -f "$MINTER" ] && [ -f "$WITHDRAWALS" ]; then
+          local signers; signers=$(wcfg btc_signers) || return 1
+          # shellcheck disable=SC2206  # indexes are digits only, checked by the minter
+          draw=(--withdrawals --withdrawals-from-id "$(wcfg from_id)" --factory "$(wcfg factory)"
+                --confederation-id "$(wcfg confederation_id)" --dao-state "$H/withdrawals.sqlite"
+                --btc-signers $signers --session-seconds "$(wcfg session_seconds)"
+                --payment-deadline-seconds "$(wcfg payment_deadline_seconds)"
+                --max-fee-rate "$(wcfg max_fee_rate)" --fee-target-blocks "$(wcfg fee_target_blocks)")
+        fi
         if [ -f "$MINTER" ]; then
           # Mint operator: one process signs this participant's shares (same roles and custodian state as
           # autosign) and issues BTC deposits; see satoshifi_minter.py. Its log is the sign log.
@@ -276,7 +297,8 @@ command_for() {
                --unseen-alert-seconds "$(mcfg unseen_alert_seconds)" --retry-seconds "$(mcfg retry_seconds)"
                --sign-roles evm_ceremony conf_ceremony --sign-directory "$pdir" --sign-progress "$RUN/sign-progress.json"
                --value-error-limit "$(cfg autosign_value_error_limit)" --sign-custodian-state "$H/custodian.sqlite"
-               --api "$SDK/tools/satoshifi_api.py" --event-config "$H/report.json" --event-command event)
+               --api "$SDK/tools/satoshifi_api.py" --event-config "$H/report.json" --event-command event
+               ${pay[@]+"${pay[@]}"} ${draw[@]+"${draw[@]}"})
           return 0
         fi
         # Signs every intent of this board that sign-evm accepts; see satoshifi_autosign.py for the policy.
@@ -287,7 +309,9 @@ command_for() {
              --progress "$RUN/sign-progress.json" --confirmations "$(cfg autosign_confirmations)"
              --interval "$(cfg autosign_interval_s)" --value-error-limit "$(cfg autosign_value_error_limit)"
              --custodian-state "$H/custodian.sqlite"
-             --api "$SDK/tools/satoshifi_api.py" --event-config "$H/report.json")
+             --api "$SDK/tools/satoshifi_api.py" --event-config "$H/report.json"
+             ${pay[@]+"${pay[@]}"})
+        if [ -f "$PAYMENTS" ]; then CMD+=(--btc-signing-board "$(pcfg signing_board)"); fi
         return 0
       fi
       CMD=("$FS" flow dkg --board "$board" --rpc "$router" --identity-file "$H/identity.json"

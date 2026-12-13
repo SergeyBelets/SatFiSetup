@@ -18,6 +18,10 @@ one instance at a time (lock file), and with --sign-roles the same loop also sig
 share of published intents (satoshifi_autosign.Signer), so no second process sends transactions from
 it. On custodian machines satoshifi-run.sh starts it in place of satoshifi_autosign.py when
 ~/.satoshifi/minter.json exists.
+
+With --withdrawals the same loop also carries S -> BTC withdrawals (satoshifi_withdrawals.py), and
+with --btc-escrow the embedded signer adds this custodian's Bitcoin shares of bound payment batches
+(satoshifi_btcsign.py).
 """
 import argparse
 import fcntl
@@ -32,6 +36,9 @@ _spec = importlib.util.spec_from_file_location("satoshifi_autosign", HERE / "sat
 autosign = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(autosign)
 emit, run_cli, outcome = autosign.emit, autosign.run_cli, autosign.outcome
+_spec = importlib.util.spec_from_file_location("satoshifi_withdrawals", HERE / "satoshifi_withdrawals.py")
+withdrawals = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(withdrawals)
 
 RESERVE_ABI = [
     {"type": "event", "name": "DirectDepositQuoted", "anonymous": False, "inputs": [
@@ -115,23 +122,30 @@ class Progress(autosign.Progress):
 
 
 class Minter:
-    def __init__(self, a, *, chain=None, cli=run_cli, now=time.time, signer=None):
+    def __init__(self, a, *, chain=None, cli=run_cli, now=time.time, signer=None, withdrawal_chain=None):
         self.a = a
         self.chain = chain or Chain(a)
         self.cli = cli
         self.now = now
         self.progress = Progress(a.progress)
         self.signer = signer
+        self.withdrawals = None
+        if a.withdrawals:
+            rpc_url = lambda: Path(a.rpc_file).read_text().strip()
+            self.withdrawals = withdrawals.Withdrawals(
+                a, self.progress, rpc_url=rpc_url, cli=cli, outcome=outcome, emit=emit, alert=self.alert, now=now,
+                chain=withdrawal_chain or withdrawals.Chain(a, rpc_url, self.chain.bitcoin))
 
     def alert(self, entry, key, code):
         if entry.get("alerted") == code:
             return
         entry["alerted"] = code
-        emit(deposit=key, alert="NEEDS_HUMAN", code=code)
+        kind = "withdrawal" if str(key).startswith("w:") else "deposit"
+        emit(**{kind: key}, alert="NEEDS_HUMAN", code=code)
         if self.a.event_config:
             import subprocess
             sent = subprocess.run([sys.executable, self.a.api, self.a.event_command, "--config", self.a.event_config,
-                                   "--kind", "minter", "--verdict", "NEEDS_HUMAN", "--reason", "deposit %s: %s" % (key, code),
+                                   "--kind", "minter", "--verdict", "NEEDS_HUMAN", "--reason", "%s %s: %s" % (kind, key, code),
                                    "--dedup-key", "minter:%s:%s" % (key, code)], capture_output=True, text=True)
             if sent.returncode != 0:                # the alert must not fail silently
                 emit(deposit=key, step="alert", status="EVENT_NOT_SENT", code=sent.returncode,
@@ -227,14 +241,17 @@ class Minter:
                     emit(deposit=key, step="quoted", satoshis=e["satoshis"], recipient=e["recipient"])
             self.progress.set_scanned(snap["block"])
             self.progress.save()
-            for key in sorted(k for k in self.progress.data if not k.startswith("_")):
+            for key in sorted(k for k in self.progress.data if not k.startswith(("_", "w:"))):
                 self.step(snap, key, self.progress.data[key])
                 self.progress.save()
         except Exception as exc:                    # one bad pass must not stop the loop; it is logged
             emit(step="pass", status="ERROR", code=type(exc).__name__, detail=str(exc)[:200])
+        if self.withdrawals is not None:
+            self.withdrawals.tick()
 
     def run(self):
-        emit(step="start", reserve=self.a.reserve, dry_run=self.a.dry_run, signs=bool(self.signer))
+        emit(step="start", reserve=self.a.reserve, dry_run=self.a.dry_run, signs=bool(self.signer),
+             withdrawals=self.withdrawals is not None)
         while True:
             self.tick()
             if self.a.once:
@@ -276,7 +293,15 @@ def parse(argv):
                    help="event (custodian report.json) or op-event (operator api.json)")
     p.add_argument("--dry-run", action="store_true", help="print SDK commands instead of running them")
     p.add_argument("--once", action="store_true")
+    withdrawals.add_arguments(p)
+    autosign.btcsign.add_arguments(p)
     a = p.parse_args(argv)
+    if a.btc_escrow and not a.btc_signing_board:
+        a.btc_signing_board = a.signing_board      # the minter's own Bitcoin signing board
+    withdrawals.check_arguments(p, a)
+    autosign.btcsign.check_arguments(p, a)
+    if a.btc_escrow and not a.sign_roles:
+        p.error("--btc-escrow signs through the embedded signer and needs --sign-roles")
     if not 60 <= a.retry_seconds <= 3600:
         p.error("--retry-seconds must be between 60 and 3600")
     if not 3600 <= a.deadline_seconds <= 7 * 86400:
@@ -296,7 +321,10 @@ def signer_for(a):
                             bitcoin_cookie=a.bitcoin_cookie, progress=a.sign_progress, confirmations=a.confirmations,
                             interval=a.interval, value_error_limit=a.value_error_limit,
                             custodian_state=a.sign_custodian_state,
-                            api=a.api, event_config=a.event_config, event_command=a.event_command)
+                            api=a.api, event_config=a.event_config, event_command=a.event_command,
+                            btc_escrow=a.btc_escrow, btc_signing_board=a.btc_signing_board,
+                            btc_from_block=a.btc_from_block, btc_logs_chunk=a.btc_logs_chunk,
+                            btc_retry_seconds=a.btc_retry_seconds)
     return autosign.Signer(ns)
 
 

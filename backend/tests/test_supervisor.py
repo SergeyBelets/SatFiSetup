@@ -420,3 +420,73 @@ def test_stop_rejects_unknown_role(home):
     out = subprocess.run(["bash", str(home / "satfi-sdk/tools/satoshifi-run.sh"), "stop", "miner"],
                          env=env(home), capture_output=True, text=True)
     assert out.returncode == 2
+
+
+def _argv_of(script):
+    pid = subprocess.run(["pgrep", "-f", script], capture_output=True, text=True).stdout.split()[0]
+    return Path("/proc/%s/cmdline" % pid).read_bytes().decode().split("\0")
+
+
+PAYMENTS = dict(escrow="0xD86505597015b858bbC760bA10Ba1cFDCd0721d7", signing_board="0x4843E466b95E73425919458b378A98ADB053Eb6D",
+                from_block=26620000, logs_chunk=1000, retry_seconds=120)
+
+
+def test_sign_role_adds_bitcoin_payment_signing_to_the_autosigner(home):
+    (home / "satfi-sdk/tools/satoshifi_autosign.py").write_text("import time\ntime.sleep(3600)\n")
+    (home / ".satoshifi/btc-payments.json").write_text(json.dumps(PAYMENTS))
+    (home / ".satoshifi/withdrawals.json").write_text(json.dumps(dict(from_id=0)))  # ignored without minter.json
+    sup = spawn(home, "sign")
+    try:
+        script = str(home / "satfi-sdk/tools/satoshifi_autosign.py")
+        assert wait_for(lambda: alive(script))
+        argv = _argv_of(script)
+        val = lambda k: argv[argv.index(k) + 1]
+        assert val("--btc-escrow") == PAYMENTS["escrow"] and val("--btc-signing-board") == PAYMENTS["signing_board"]
+        assert val("--btc-from-block") == "26620000" and val("--btc-logs-chunk") == "1000"
+        assert val("--btc-retry-seconds") == "120" and "--withdrawals" not in argv
+    finally:
+        sup.send_signal(signal.SIGTERM)
+        sup.wait(timeout=10)
+
+
+def test_sign_role_without_payment_file_has_no_bitcoin_signing(home):
+    (home / "satfi-sdk/tools/satoshifi_autosign.py").write_text("import time\ntime.sleep(3600)\n")
+    sup = spawn(home, "sign")
+    try:
+        script = str(home / "satfi-sdk/tools/satoshifi_autosign.py")
+        assert wait_for(lambda: alive(script))
+        argv = _argv_of(script)
+        assert not any(x.startswith("--btc-") for x in argv)
+    finally:
+        sup.send_signal(signal.SIGTERM)
+        sup.wait(timeout=10)
+
+
+def test_mint_operator_minter_carries_withdrawals_and_bitcoin_signing(home):
+    (home / "satfi-sdk/tools/satoshifi_minter.py").write_text("import time\ntime.sleep(3600)\n")
+    (home / ".satoshifi/minter.json").write_text(json.dumps(dict(
+        reserve="0x8C277b3E253e70ddd295Fa18AC83a15b3c8Ea265", from_block=26611742, logs_chunk=1000,
+        signing_board="0x4843E466b95E73425919458b378A98ADB053Eb6D", deadline_seconds=518400, unseen_alert_seconds=21600,
+        retry_seconds=600)))
+    (home / ".satoshifi/btc-payments.json").write_text(json.dumps(PAYMENTS))
+    (home / ".satoshifi/withdrawals.json").write_text(json.dumps(dict(
+        from_id=0, factory="0x05975573f38250c4d97771CbDb3cdf85d761E03e", confederation_id="satfi-m1-conf",
+        btc_signers=["1", "2"], session_seconds=172800, payment_deadline_seconds=259200, max_fee_rate=20,
+        fee_target_blocks=6)))
+    sup = spawn(home, "sign")
+    try:
+        script = str(home / "satfi-sdk/tools/satoshifi_minter.py")
+        assert wait_for(lambda: alive(script))
+        argv = _argv_of(script)
+        val = lambda k: argv[argv.index(k) + 1]
+        assert "--withdrawals" in argv and val("--factory") == "0x05975573f38250c4d97771CbDb3cdf85d761E03e"
+        assert val("--confederation-id") == "satfi-m1-conf" and val("--dao-state") == str(home / ".satoshifi/withdrawals.sqlite")
+        assert argv[argv.index("--btc-signers") + 1:argv.index("--btc-signers") + 3] == ["1", "2"]
+        assert val("--session-seconds") == "172800" and val("--payment-deadline-seconds") == "259200"
+        assert val("--max-fee-rate") == "20" and val("--fee-target-blocks") == "6" and val("--withdrawals-from-id") == "0"
+        assert val("--btc-escrow") == PAYMENTS["escrow"] and "--btc-signing-board" not in argv  # uses --signing-board
+        assert SECRET_RPC not in argv
+    finally:
+        sup.send_signal(signal.SIGTERM)
+        sup.wait(timeout=10)
+        subprocess.run(["pkill", "-f", str(home / "satfi-sdk/tools/satoshifi_minter.py")])
