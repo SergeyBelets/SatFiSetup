@@ -15,6 +15,7 @@ import argparse
 import fcntl
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -39,13 +40,18 @@ def emit(**fields):
     print(json.dumps(dict(at=time.strftime("%Y-%m-%dT%H:%M:%S%z"), **fields), sort_keys=True), flush=True)
 
 
+def safe(text):
+    """Provider URLs carry API keys: never let one reach the log."""
+    return re.sub(r"[a-z][a-z0-9+.-]*://\S+", "<url>", str(text))
+
+
 def run_cli(argv):
     proc = subprocess.run(argv, capture_output=True, text=True)
     lines = [x for x in proc.stdout.splitlines() if x.strip()]
     try:
         result = json.loads(lines[-1])
     except (ValueError, IndexError):
-        result = dict(status="ERROR", code="UNPARSEABLE_OUTPUT", detail=(proc.stderr or "")[-200:])
+        result = dict(status="ERROR", code="UNPARSEABLE_OUTPUT", detail=safe((proc.stderr or "")[-200:]))
     return proc.returncode, result if isinstance(result, dict) else dict(status="ERROR", code="UNPARSEABLE_OUTPUT")
 
 
@@ -58,7 +64,8 @@ class Chain:
         """(confirmed block, needs found in start..block)."""
         from signer_agent.evm_network import read_block
         W = self.Web3
-        w3 = W(W.HTTPProvider(self.config["evm_rpc"], request_kwargs=dict(timeout=30)))
+        # Logs and the confirmed head are public data; the worker re-verifies every need it is given.
+        w3 = W(W.HTTPProvider(self.a.evm_rpc or self.config["evm_rpc"], request_kwargs=dict(timeout=30)))
         end = read_block(w3, int(self.config["evm_confirmations"])).number
         reserve = w3.eth.contract(address=W.to_checksum_address(self.a.reserve), abi=RESERVE_ABI)
         escrow = w3.eth.contract(address=W.to_checksum_address(self.a.escrow), abi=ESCROW_ABI)
@@ -124,7 +131,7 @@ class Watcher:
                     self.submit(key, entry)
                     self.save()
         except Exception as exc:                    # one bad pass must not stop the loop; it is logged
-            emit(step="pass", status="ERROR", code=type(exc).__name__, detail=str(exc)[:200])
+            emit(step="pass", status="ERROR", code=type(exc).__name__, detail=safe(exc)[:200])
 
     def run(self):
         emit(step="start", reserve=self.a.reserve, escrow=self.a.escrow)
@@ -139,6 +146,7 @@ def parse(argv):
     p = argparse.ArgumentParser(prog="satoshifi_zk_needs.py")
     p.add_argument("--config", required=True, help="the running worker's zk-worker.json (evm_rpc read from it)")
     p.add_argument("--frost-signer", required=True)
+    p.add_argument("--evm-rpc", help="RPC for reading logs and the head (default: the worker's evm_rpc)")
     p.add_argument("--reserve", required=True, help="ConfederationBitcoinReserve (deposit consumer)")
     p.add_argument("--escrow", required=True, help="BitcoinWithdrawalEscrowV2 (withdrawal consumer)")
     p.add_argument("--from-block", type=int, required=True)

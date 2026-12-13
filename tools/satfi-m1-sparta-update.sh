@@ -28,6 +28,9 @@ echo "== 1/2 withdrawal escrow as a ZK worker consumer"
 if "$PYBIN" -c "import json,sys;sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1]))['allowed_consumers'] else 1)" "$CONF" "$ESCROW"; then
   echo "already admitted"
 else
+  if systemctl --user is-active -q satfi-zk-worker.service 2>/dev/null; then
+    echo "STOP: the worker runs as satfi-zk-worker.service; change its config while it is idle, then restart the service"; exit 1
+  fi
   if pgrep -P "$W" >/dev/null; then echo "BUSY: a proving stage is running, retry later:"; pgrep -aP "$W" | cut -c1-120; exit 1; fi
   SNAP="$BASE/restart-$TS"; mkdir -p "$SNAP"; chmod 700 "$SNAP"
   cp /proc/$W/cmdline "$SNAP/cmdline"; cp /proc/$W/environ "$SNAP/environ"; readlink /proc/$W/cwd > "$SNAP/cwd"

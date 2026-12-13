@@ -99,3 +99,21 @@ def test_argument_bounds(tmp_path, flag, value):
     argv[argv.index(flag) + 1] = value
     with pytest.raises(SystemExit):
         zk.parse(argv)
+
+
+def test_errors_never_print_provider_urls(tmp_path, capsys):
+    w, chain, sdk, clock, work = make(tmp_path, [])
+    chain.needs = lambda start: (_ for _ in ()).throw(
+        RuntimeError("400 Client Error: Bad Request for url: https://eth-mainnet.example/v2/SECRET-KEY"))
+    w.tick()
+    out = capsys.readouterr().out
+    assert "SECRET-KEY" not in out and "<url>" in out
+
+
+def test_log_rpc_can_differ_from_the_worker_rpc(tmp_path):
+    w, chain, sdk, clock, work = make(tmp_path, [])
+    assert w.a.evm_rpc is None
+    a = zk.parse(["--config", "c", "--frost-signer", "f", "--evm-rpc", "https://public.example", "--reserve", RESERVE,
+                  "--escrow", ESCROW, "--from-block", "1", "--logs-chunk", "10", "--progress", "p", "--work-dir", "w",
+                  "--lock", "l", "--interval", "300", "--retry-seconds", "600"])
+    assert a.evm_rpc == "https://public.example"
