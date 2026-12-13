@@ -273,7 +273,7 @@ command_for() {
                --bitcoin-rpc "http://127.0.0.1:$(cfg bitcoin_shim_port)" --bitcoin-cookie "$H/btc-rpc.cookie"
                --progress "$RUN/minter-progress.json" --lock "$RUN/minter.lock"
                --interval "$(cfg autosign_interval_s)" --deadline-seconds "$(mcfg deadline_seconds)"
-               --unseen-alert-seconds "$(mcfg unseen_alert_seconds)"
+               --unseen-alert-seconds "$(mcfg unseen_alert_seconds)" --retry-seconds "$(mcfg retry_seconds)"
                --sign-roles evm_ceremony conf_ceremony --sign-directory "$pdir" --sign-progress "$RUN/sign-progress.json"
                --value-error-limit "$(cfg autosign_value_error_limit)" --sign-custodian-state "$H/custodian.sqlite"
                --api "$SDK/tools/satoshifi_api.py" --event-config "$H/report.json" --event-command event)

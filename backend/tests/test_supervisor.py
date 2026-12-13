@@ -171,7 +171,8 @@ def test_sign_role_runs_the_minter_on_the_mint_operator(home):
     (home / "satfi-sdk/tools/satoshifi_minter.py").write_text("import time\ntime.sleep(3600)\n")
     (home / ".satoshifi/minter.json").write_text(json.dumps(dict(
         reserve="0x8C277b3E253e70ddd295Fa18AC83a15b3c8Ea265", from_block=26611742, logs_chunk=1000,
-        signing_board="0x4843E466b95E73425919458b378A98ADB053Eb6D", deadline_seconds=518400, unseen_alert_seconds=21600)))
+        signing_board="0x4843E466b95E73425919458b378A98ADB053Eb6D", deadline_seconds=518400, unseen_alert_seconds=21600,
+        retry_seconds=600)))
     board = json.loads((home / ".satoshifi/invitation.json").read_text())["board"].lower()
     pdir = home / ".satoshifi/participants" / board
     sup = spawn(home, "sign")
@@ -187,6 +188,7 @@ def test_sign_role_runs_the_minter_on_the_mint_operator(home):
         assert val("--role") == "btc_ceremony" and val("--state") == str(pdir / "btc_ceremony.enc")
         assert val("--password-file") == str(pdir / "password") and val("--board").lower() == board
         assert val("--signing-board") == "0x4843E466b95E73425919458b378A98ADB053Eb6D" and val("--from-block") == "26611742"
+        assert val("--retry-seconds") == "600"
         assert argv[argv.index("--sign-roles") + 1:argv.index("--sign-roles") + 3] == ["evm_ceremony", "conf_ceremony"]
         assert val("--sign-custodian-state") == str(home / ".satoshifi/custodian.sqlite")
         assert val("--event-command") == "event" and val("--rpc-file") == str(home / ".satoshifi/run/router.url")

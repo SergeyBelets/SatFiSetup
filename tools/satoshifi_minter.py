@@ -130,9 +130,12 @@ class Minter:
         emit(deposit=key, alert="NEEDS_HUMAN", code=code)
         if self.a.event_config:
             import subprocess
-            subprocess.run([sys.executable, self.a.api, self.a.event_command, "--config", self.a.event_config,
-                            "--kind", "minter", "--verdict", "NEEDS_HUMAN", "--reason", "deposit %s: %s" % (key, code),
-                            "--dedup-key", "minter:%s:%s" % (key, code)], capture_output=True, text=True)
+            sent = subprocess.run([sys.executable, self.a.api, self.a.event_command, "--config", self.a.event_config,
+                                   "--kind", "minter", "--verdict", "NEEDS_HUMAN", "--reason", "deposit %s: %s" % (key, code),
+                                   "--dedup-key", "minter:%s:%s" % (key, code)], capture_output=True, text=True)
+            if sent.returncode != 0:                # the alert must not fail silently
+                emit(deposit=key, step="alert", status="EVENT_NOT_SENT", code=sent.returncode,
+                     detail=(sent.stdout + sent.stderr)[-300:])
 
     def command(self, action, entry):
         return [self.a.frost_signer, "dkg", action,
@@ -157,8 +160,14 @@ class Minter:
             entry["session"] = result["session"]
         return status
 
+    def later(self, entry):
+        """Every SDK attempt re-reads the whole Bitcoin registry graph; space them out."""
+        entry["retry_at"] = int(self.now()) + self.a.retry_seconds
+
     def step(self, snap, key, entry):
         if entry["phase"] == "done":
+            return
+        if self.now() < entry.get("retry_at", 0):
             return
         if self.chain.consumed(snap, entry["txid"], entry["vout"]):
             entry["phase"] = "done"
@@ -185,8 +194,11 @@ class Minter:
             if status in PROPOSE_DONE:
                 entry["phase"] = "execute"
                 entry.pop("alerted", None)
+                self.later(entry)                   # custodians need minutes to sign
             elif status not in autosign.PENDING_CODES and status != "DRY_RUN":
-                self.alert(entry, key, "propose: " + status)
+                if status not in EXECUTE_WAIT:      # header not yet materialized / relay behind: only wait
+                    self.alert(entry, key, "propose: " + status)
+                self.later(entry)
             return
         if entry["phase"] == "execute":
             if self.now() > entry["deadline"]:
@@ -196,8 +208,10 @@ class Minter:
             if status in EXECUTE_DONE:
                 entry["phase"] = "done"
                 entry.pop("alerted", None)
-            elif status not in EXECUTE_WAIT and status not in autosign.PENDING_CODES and status != "DRY_RUN":
-                self.alert(entry, key, "execute: " + status)
+            elif status not in autosign.PENDING_CODES and status != "DRY_RUN":
+                if status not in EXECUTE_WAIT:
+                    self.alert(entry, key, "execute: " + status)
+                self.later(entry)
 
     def tick(self):
         if self.signer is not None:
@@ -249,6 +263,8 @@ def parse(argv):
     p.add_argument("--interval", type=int, required=True)
     p.add_argument("--deadline-seconds", type=int, required=True, help="mint window, at most 7 days")
     p.add_argument("--unseen-alert-seconds", type=int, required=True)
+    p.add_argument("--retry-seconds", type=int, required=True,
+                   help="pause before repeating a propose/execute that did not finish (each attempt is RPC-heavy)")
     p.add_argument("--sign-roles", nargs="+", choices=autosign.ROLES, help="also sign the operator's share of these roles")
     p.add_argument("--sign-directory")
     p.add_argument("--sign-progress")
@@ -261,6 +277,8 @@ def parse(argv):
     p.add_argument("--dry-run", action="store_true", help="print SDK commands instead of running them")
     p.add_argument("--once", action="store_true")
     a = p.parse_args(argv)
+    if not 60 <= a.retry_seconds <= 3600:
+        p.error("--retry-seconds must be between 60 and 3600")
     if not 3600 <= a.deadline_seconds <= 7 * 86400:
         p.error("--deadline-seconds must be between 3600 and 604800")
     if a.sign_roles and not (a.sign_directory and a.sign_progress and a.value_error_limit):

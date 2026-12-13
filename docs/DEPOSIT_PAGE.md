@@ -53,10 +53,13 @@ IP пользователя индексатору не виден; адреса
 Поэтому автомат работает на машине оператора выпуска вместо `satoshifi_autosign.py`:
 `satoshifi-run.sh sign` запускает его, если есть локальный файл `~/.satoshifi/minter.json`
 (`reserve`, `from_block`, `logs_chunk`, `signing_board`, `deadline_seconds`,
-`unseen_alert_seconds`). Тот же процесс подписывает доли этого участника (`evm_ceremony`,
+`unseen_alert_seconds`, `retry_seconds`). Тот же процесс подписывает доли этого участника (`evm_ceremony`,
 `conf_ceremony`, custodian state), так что с рабочего адреса отправляет транзакции один процесс.
 
 Для каждого `DirectDepositQuoted`: ждёт `depth` подтверждений неизрасходованного выхода с нужным
 скриптом и суммой → `btc-mint-propose` (срок фиксируется и сохраняется до вызова) → подписи
 участников → `btc-mint-execute` до `BTC_FUNDING_EXECUTED`. Отказы SDK, кроме ожидания, уходят в бота
-один раз как `NEEDS_HUMAN`. Состояние: `~/.satoshifi/run/minter-progress.json`, лог — `sign.log`.
+один раз как `NEEDS_HUMAN`. Незавершённый propose/execute повторяется не чаще `retry_seconds`:
+каждая попытка заново читает весь граф реестра через архивный RPC. Перед выпуском ZK-воркер
+должен материализовать заголовок блока депозита (`zk-worker request` с `kind: deposit`);
+до этого SDK отвечает `BTC_MINT_PROOF_OR_ALLOCATION`, и автомат просто ждёт. Состояние: `~/.satoshifi/run/minter-progress.json`, лог — `sign.log`.

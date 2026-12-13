@@ -65,7 +65,7 @@ def args(tmp_path, **over):
             "--role", "btc_ceremony", "--state", "btc.enc", "--password-file", "pw", "--identity-file", "id.json",
             "--frost-signer", "frost-signer", "--bitcoin-rpc", "http://127.0.0.1:8332", "--bitcoin-cookie", "c",
             "--progress", str(tmp_path / "minter.json"), "--lock", str(tmp_path / "lock"), "--interval", "30",
-            "--deadline-seconds", "86400", "--unseen-alert-seconds", "7200"]
+            "--deadline-seconds", "86400", "--unseen-alert-seconds", "7200", "--retry-seconds", "600"]
     for k, v in over.items():
         argv += ["--" + k.replace("_", "-")] + ([] if v is True else [str(v)])
     return minter.parse(argv)
@@ -108,10 +108,14 @@ def test_execute_waits_then_finishes_and_repeats_same_deadline(tmp_path):
     chain.outputs[(TXID, 0)] = (6, SCRIPT, 2000)
     m.tick()                                   # propose
     deadline = entry(m)["deadline"]
-    clock.t += 600
-    m.tick(); m.tick(); m.tick()               # two waits, then executed
+    for _ in range(3):                         # two waits, then executed; each attempt spaced by --retry-seconds
+        m.tick()
+        assert len(sdk.calls) == 1 + _          # nothing before the pause is over
+        clock.t += 600
+        m.tick()
     assert entry(m)["phase"] == "done" and "alerted" not in entry(m)
     assert all(a[a.index("--deadline") + 1] == str(deadline) for a in sdk.calls)
+    clock.t += 600
     m.tick()
     assert len(sdk.calls) == 4                 # nothing more once done
 
@@ -141,14 +145,17 @@ def test_unseen_deposit_alerts_after_timeout(tmp_path):
 
 
 def test_rejected_propose_alerts_and_retries(tmp_path):
-    m, chain, sdk, _ = make(tmp_path, {"btc-mint-propose": [{"status": "ERROR", "code": "BTC_MINT_DEPOSIT_COMMITMENT"},
+    m, chain, sdk, clock = make(tmp_path, {"btc-mint-propose": [{"status": "ERROR", "code": "BTC_MINT_DEPOSIT_COMMITMENT"},
                                                             {"status": "ERROR", "code": "EVM_RPC_BEHIND"},
                                                             {"status": "AWAITING_PARTICIPANTS", "session": 9}]})
     chain.outputs[(TXID, 0)] = (7, SCRIPT, 2000)
     m.tick()
     assert entry(m)["alerted"] == "propose: BTC_MINT_DEPOSIT_COMMITMENT" and entry(m)["phase"] == "propose"
     m.tick()
-    assert entry(m)["phase"] == "propose"
+    assert len(sdk.calls) == 1                 # spaced: no second attempt within --retry-seconds
+    clock.t += 600
+    m.tick()                                   # EVM_RPC_BEHIND is a pending code: retried on the next pass
+    assert entry(m)["phase"] == "propose" and len(sdk.calls) == 2
     m.tick()
     assert entry(m)["phase"] == "execute" and "alerted" not in entry(m)
 
@@ -190,6 +197,7 @@ def test_pass_error_is_logged_not_raised(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("bad", [{"deadline_seconds": 600}, {"deadline_seconds": 700000}, {"sign_roles": "conf_ceremony"},
+                                 {"retry_seconds": 30}, {"retry_seconds": 7200},
                                  {"api": "api.py", "event_config": "report.json"}])
 def test_argument_checks(tmp_path, bad):
     with pytest.raises(SystemExit):
@@ -219,3 +227,27 @@ def test_alert_uses_event_command(tmp_path, monkeypatch):
     chain.outputs[(TXID, 0)] = (9, SCRIPT, 1)
     m.tick()
     assert calls and calls[0][2] == "event" and "--kind" in calls[0]
+
+
+def test_header_not_ready_waits_quietly_and_spaced(tmp_path, capsys):
+    m, chain, sdk, clock = make(tmp_path, {"btc-mint-propose": [{"status": "ERROR", "code": "BTC_MINT_PROOF_OR_ALLOCATION"}] * 3})
+    chain.outputs[(TXID, 0)] = (6, SCRIPT, 2000)
+    for _ in range(10):
+        m.tick()
+    assert len(sdk.calls) == 1 and "alerted" not in entry(m)
+    clock.t += 599
+    m.tick()
+    assert len(sdk.calls) == 1
+    clock.t += 1
+    m.tick()
+    assert len(sdk.calls) == 2 and "NEEDS_HUMAN" not in capsys.readouterr().out
+
+
+def test_failed_alert_is_logged(tmp_path, monkeypatch, capsys):
+    import subprocess
+    class R: returncode, stdout, stderr = 3, "", "boom"
+    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: R())
+    m, chain, _, _ = make(tmp_path, api="api.py", event_config="report.json", event_command="event")
+    chain.outputs[(TXID, 0)] = (9, SCRIPT, 1)
+    m.tick()
+    assert "EVENT_NOT_SENT" in capsys.readouterr().out
