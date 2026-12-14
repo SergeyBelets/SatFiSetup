@@ -30,6 +30,7 @@ if [ -f "$H/minter.json" ]; then
  "payment_deadline_seconds": 259200, "max_fee_rate": 20, "fee_target_blocks": 6}'
 fi
 
+[ "${SETUP_NO_RESTART:-}" = 1 ] && exit 0   # satfi-m1-custodian-apply.sh restarts the role itself, when idle
 S=$(pgrep -f 'satoshifi_(autosign|minter).py --' | paste -sd, - || true)
 if [ -n "$S" ] && pgrep -P "$S" >/dev/null; then echo "BUSY: the sign role is running an SDK command, repeat in a minute"; exit 0; fi
 bash "$SDK/tools/satoshifi-run.sh" stop sign

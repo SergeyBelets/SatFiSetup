@@ -156,6 +156,53 @@ def event_payload(config, args):
             "dedup_key": args.dedup_key or "%s:%s" % (args.kind, args.verdict), "ts": int(time.time())}
 
 
+def _tail(path, keep, lines=400):
+    """Last line of a local log that `keep` accepts, or None (reads only the end of the file)."""
+    try:
+        with open(path, "rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            stream.seek(max(0, stream.tell() - 200 * lines))
+            rows = stream.read().decode(errors="replace").splitlines()
+    except OSError:
+        return None
+    for row in reversed(rows):
+        if keep(row):
+            return row
+    return None
+
+
+def local_status(home, sdk):
+    """One short line for the operator: release, last sign-role step, archive credits, apply progress.
+    Only fields already in the local logs; never URLs, keys or addresses beyond what the logs carry."""
+    parts = []
+    try:
+        head = open(os.path.join(sdk, ".git", "HEAD")).read().strip()
+        if head.startswith("ref: "):
+            head = open(os.path.join(sdk, ".git", head[5:])).read().strip()
+        parts.append("v=" + head[:7])
+    except OSError:
+        parts.append("v=?")
+    row = _tail(os.path.join(home, "sign.log"), lambda r: r.startswith("{") and '"loop"' not in r)
+    if row:
+        try:
+            d = json.loads(row)
+            keys = ("at", "step", "status", "code", "alert", "deposit", "withdrawal", "session", "batch")
+            parts.append("sign=" + ",".join("%s:%s" % (k, str(d[k])[:24]) for k in keys if d.get(k) not in (None, "")))
+        except ValueError:
+            pass
+    row = _tail(os.path.join(home, "evm_rpc_router.log"), lambda r: "ARCHIVE_USAGE" in r)
+    if row:
+        try:
+            d = json.loads(row)
+            parts.append("infura=%s/%s refused=%s" % (d.get("credits"), d.get("budget"), d.get("refused")))
+        except ValueError:
+            pass
+    row = _tail(os.path.join(home, "apply.log"), lambda r: r.strip() != "")
+    if row:
+        parts.append("apply=" + row[:120])
+    return " | ".join(parts)[:500]
+
+
 def cmd_report(args):
     config = load_config(args.config, REPORT_KEYS)
     account = load_account(config["identity_file"])
@@ -167,6 +214,11 @@ def cmd_report(args):
                 verdict, last_error = "LOW_BALANCE", "ETH balance below minimum"
         except Exception as exc:
             verdict, last_error = "RPC_ERROR", type(exc).__name__
+        if args.local_status and last_error is None:
+            # The status line rides in last_error only while the verdict is OK: it changes no verdict and
+            # so triggers no chat message; the operator reads it with op-status.
+            last_error = local_status(os.path.dirname(os.path.abspath(args.config)),
+                                      os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         payload = {"deployment": config["deployment"], "version": VERSION, "state": "RUNNING",
                    "stage": args.stage, "verdict": verdict, "last_error": last_error,
                    "proof_height": None, "eth_balance_wei": str(balance), "ts": int(time.time())}
@@ -249,6 +301,8 @@ def main():
     p.add_argument("--config", required=True)
     p.add_argument("--stage", default="service")
     p.add_argument("--once", action="store_true")
+    p.add_argument("--local-status", action="store_true",
+                   help="add a one-line status of this machine (release, sign role, archive credits)")
     p.set_defaults(func=cmd_report)
 
     for name, func, helptext in (("event", cmd_event, "send an event to the participants chat"),

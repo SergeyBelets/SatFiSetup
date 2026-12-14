@@ -6,6 +6,8 @@
 #   2. Bitcoin registry: inspect-bitcoin-registry, checks the result against the published satfi-m1 values,
 #      then trust-bitcoin-registry with that fingerprint. Writes only the local btc_ceremony state.
 # No transactions. Any failed check stops the script and changes nothing further.
+# SKIP_ROUTER=1 runs only step 2, SKIP_PIN=1 only step 1 (used by satfi-m1-custodian-apply.sh).
+# On success step 2 writes ~/.satoshifi/btc-registry.pinned (the accepted fingerprint).
 set -euo pipefail
 SDK="$HOME/satfi-sdk"; H="$HOME/.satoshifi"
 FS="$SDK/signer-agent/.venv/bin/frost-signer"; PY="$SDK/signer-agent/.venv/bin/python"
@@ -32,6 +34,8 @@ print(json.dumps(d["result"]))
 PY
 }
 
+ROUTER=$(cat "$H/run/router.url")
+if [ "${SKIP_ROUTER:-}" != 1 ]; then
 echo "== 1/2 archive RPC -> Infura"
 if [ -n "${INFURA_KEY:-}" ]; then KEY="$INFURA_KEY"; unset INFURA_KEY
 else printf "Infura API key (input hidden): "; read -rs KEY < /dev/tty; echo; fi
@@ -49,6 +53,8 @@ ROUTER=$(cat "$H/run/router.url")
 for _ in $(seq 1 30); do rpc "$ROUTER" eth_blockNumber '[]' >/dev/null 2>&1 && break; sleep 2; done
 N=$(rpc "$ROUTER" eth_getLogs "[{\"address\":\"$BOARD\",\"fromBlock\":\"$FROM\",\"toBlock\":\"$TO\"}]" | "$PY" -c 'import json,sys;print(len(json.load(sys.stdin)))')
 echo "router restarted, old logs through the router: $N events"
+fi
+[ "${SKIP_PIN:-}" = 1 ] && exit 0
 
 echo "== 2/2 Bitcoin registry"
 COMMON=(--board "$BOARD" --role btc_ceremony --rpc "$ROUTER" --identity-file "$H/identity.json"
@@ -86,5 +92,8 @@ PY
 )
 rm -f "$OUT"
 echo "fingerprint: $FP"
-"$FS" dkg trust-bitcoin-registry "${COMMON[@]}" --accept-fingerprint "$FP" | tail -1 | cut -c1-300
+RESULT=$("$FS" dkg trust-bitcoin-registry "${COMMON[@]}" --accept-fingerprint "$FP" | tail -1 | cut -c1-300)
+echo "$RESULT"
+case "$RESULT" in *BTC_REGISTRY_PINNED*) ( umask 077; printf '%s\n' "$FP" > "$H/btc-registry.pinned" ) ;;
+  *) echo "STOP: registry not pinned"; exit 1 ;; esac
 echo "DONE"
