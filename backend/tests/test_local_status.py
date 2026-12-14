@@ -37,3 +37,12 @@ def test_status_line_is_capped(tmp_path):
     (tmp_path / "apply.log").write_text("x" * 5000 + "\n")
     (tmp_path / "sign.log").write_text(json.dumps(dict(step="s" * 300, status="t" * 300, code="u" * 300)) + "\n")
     assert len(api.local_status(str(tmp_path), str(tmp_path))) <= 500
+
+
+def test_status_line_shows_rpc_errors(tmp_path):
+    (tmp_path / "evm_rpc_router.log").write_text(json.dumps(dict(
+        status="ARCHIVE_USAGE", credits=10, budget=5000000, refused=0, calls={},
+        errors={"archive:HTTP429:eth_call": 3, "current:HTTP403:eth_getCode": 2},
+        last_error=dict(key="current:HTTP403:eth_getCode"))) + "\n")
+    line = api.local_status(str(tmp_path), str(tmp_path))
+    assert "rpc_errors=5 last=current:HTTP403:eth_getCode" in line

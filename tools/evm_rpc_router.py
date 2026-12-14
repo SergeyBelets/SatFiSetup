@@ -18,9 +18,11 @@ The archive URL carries a key: it is read from a file and never printed.
 """
 import argparse
 import json
+import re
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -64,7 +66,22 @@ class Router:
             raise ValueError("ROUTER_ARCHIVE_BUDGET_INVALID")
         self.daily_credits, self.clock = daily_credits, clock
         self._day, self.credits, self.calls, self.refused = None, 0, {}, 0
+        self.errors, self.last_error = {}, None
         self._usage_lock = threading.Lock()
+
+    def note(self, error, payload):
+        """Count a failed request by upstream, HTTP status (or exception) and method; keep the last one.
+        Logged with the usage line, so a failing upstream is visible without reading client logs.
+        Provider URLs (they carry keys) never reach the record."""
+        calls = payload if isinstance(payload, list) else [payload] if isinstance(payload, dict) else []
+        upstream = getattr(error, "upstream", "router")
+        code = "HTTP%d" % error.code if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+        methods = sorted({str(c.get("method")) for c in calls if isinstance(c, dict)}) or ["?"]
+        key = "%s:%s:%s" % (upstream, code, ",".join(methods)[:60])
+        detail = re.sub(r"[a-z][a-z0-9+.-]*://\S+", "<url>", str(error))[:120]
+        with self._usage_lock:
+            self.errors[key] = self.errors.get(key, 0) + 1
+            self.last_error = dict(at=time.strftime("%Y-%m-%dT%H:%M:%S%z"), key=key, detail=detail)
 
     def charge(self, calls):
         """Count archive calls of the current UTC day; refuse the whole request beyond the budget."""
@@ -73,6 +90,7 @@ class Router:
         with self._usage_lock:
             if day != self._day:
                 self._day, self.credits, self.calls, self.refused = day, 0, {}, 0
+                self.errors = {}
             if self.daily_credits is not None and self.credits + cost > self.daily_credits:
                 self.refused += len(calls)
                 raise ValueError("ARCHIVE_DAILY_BUDGET_EXHAUSTED")
@@ -83,7 +101,8 @@ class Router:
     def usage(self):
         with self._usage_lock:
             return dict(status="ARCHIVE_USAGE", utc_day=self._day, credits=self.credits,
-                        budget=self.daily_credits, refused=self.refused, calls=dict(sorted(self.calls.items())))
+                        budget=self.daily_credits, refused=self.refused, calls=dict(sorted(self.calls.items())),
+                        errors=dict(sorted(self.errors.items())), last_error=self.last_error)
 
     def post(self, url, payload):
         request = urllib.request.Request(url, data=json.dumps(payload).encode(),
@@ -94,7 +113,11 @@ class Router:
     def head(self):
         with self._lock:
             if self._head is None or time.monotonic() - self._head_at > HEAD_TTL:
-                reply = self.post(self.current, {"jsonrpc": "2.0", "id": 0, "method": "eth_blockNumber", "params": []})
+                try:
+                    reply = self.post(self.current, {"jsonrpc": "2.0", "id": 0, "method": "eth_blockNumber", "params": []})
+                except Exception as error:
+                    error.upstream = "current-head"
+                    raise
                 self._head, self._head_at = int(reply["result"], 16), time.monotonic()
             return self._head
 
@@ -140,7 +163,11 @@ class Router:
             url = self.current if name == "current" else self.archive
             if name == "archive":
                 self.charge([c for _, c in items])
-            answer = self.post(url, [c for _, c in items] if isinstance(payload, list) else items[0][1])
+            try:
+                answer = self.post(url, [c for _, c in items] if isinstance(payload, list) else items[0][1])
+            except Exception as error:
+                error.upstream = name
+                raise
             answer = answer if isinstance(answer, list) else [answer]
             by_id = {json.dumps(a.get("id")): a for a in answer}
             for position, call in items:
@@ -160,6 +187,7 @@ def make_handler(router):
                 payload = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
                 body, status = json.dumps(router.handle(payload)).encode(), 200
             except Exception as error:  # the upstream URL is never echoed
+                router.note(error, locals().get("payload"))
                 body = json.dumps({"jsonrpc": "2.0", "id": None,
                                    "error": {"code": -32603, "message": "router: %s" % type(error).__name__}}).encode()
                 status = 502

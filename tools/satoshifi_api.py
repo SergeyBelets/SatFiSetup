@@ -195,6 +195,9 @@ def local_status(home, sdk):
         try:
             d = json.loads(row)
             parts.append("infura=%s/%s refused=%s" % (d.get("credits"), d.get("budget"), d.get("refused")))
+            if d.get("errors"):
+                last = (d.get("last_error") or {}).get("key", "?")
+                parts.append("rpc_errors=%d last=%s" % (sum(d["errors"].values()), last))
         except ValueError:
             pass
     row = _tail(os.path.join(home, "apply.log"), lambda r: r.strip() != "")

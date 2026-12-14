@@ -167,3 +167,38 @@ def test_release_budget_and_supervisor_pass_it():
     assert '--archive-daily-credits "$(cfg evm_router_archive_daily_credits)"' in (ROOT / "tools/satoshifi-run.sh").read_text()
     with pytest.raises(ValueError, match="BUDGET_INVALID"):
         router.Router("http://current", "http://archive", 0, 5000, daily_credits=0)
+
+
+def test_upstream_failures_are_counted_without_urls():
+    import json
+    import io
+    import urllib.error
+    x = router.Router("http://current", "http://archive/v3/SECRETKEY", 32, 5000)
+    x.head = lambda: 1000
+
+    def post(url, payload):
+        if "archive" in url:
+            raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, io.BytesIO(b""))
+        return dict(id=payload["id"], result="0x")
+    x.post = post
+    with pytest.raises(urllib.error.HTTPError) as caught:
+        x.handle(call("eth_call", {}, hex(900)))
+    x.note(caught.value, call("eth_call", {}, hex(900)))
+    x.handle(call("eth_call", {}, hex(995)))                 # the public node still answers
+    usage = x.usage()
+    assert usage["errors"] == {"archive:HTTP429:eth_call": 1}
+    assert usage["last_error"]["key"] == "archive:HTTP429:eth_call"
+    assert "SECRETKEY" not in json.dumps(usage)
+
+
+def test_head_failure_is_attributed():
+    x = router.Router("http://current", "http://archive", 32, 5000)
+
+    def post(url, payload):
+        raise ConnectionError("down")
+    x.post = post
+    payload = call("eth_call", {}, hex(900))
+    with pytest.raises(ConnectionError) as caught:
+        x.handle(payload)
+    x.note(caught.value, payload)
+    assert x.usage()["errors"] == {"current-head:ConnectionError:eth_call": 1}

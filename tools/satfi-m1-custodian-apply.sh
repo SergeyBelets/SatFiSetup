@@ -44,8 +44,9 @@ if [ "${1:-}" = --finish ]; then
       fi
     fi
     $RUN stop report >/dev/null 2>&1
+    $RUN stop router >/dev/null 2>&1          # nothing signs now: the router can take the new code too
     $RUN install >/dev/null 2>&1
-    say "v=$VERSION sign and report restarted (round $round)"
+    say "v=$VERSION router, sign and report restarted (round $round)"
     [ -s "$H/btc-registry.pinned" ] && { say "v=$VERSION APPLIED"; exit 0; }
     sleep 3600
   done
