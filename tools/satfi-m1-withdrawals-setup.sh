@@ -23,7 +23,8 @@ write() {  # file json: written 0600 only when absent or different
 }
 write "$H/btc-payments.json" '{"escrow": "0xD86505597015b858bbC760bA10Ba1cFDCd0721d7",
  "signing_board": "0x4843E466b95E73425919458b378A98ADB053Eb6D",
- "from_block": 26620000, "logs_chunk": 1000, "retry_seconds": 120}'
+ "from_block": 26620000, "logs_chunk": 1000, "retry_seconds": 120,
+ "mint_admission": "0xb94b139d7C954D803C0E845842F664019609ed0d"}'
 if [ -f "$H/minter.json" ]; then
   write "$H/withdrawals.json" '{"from_id": 0, "factory": "0x05975573f38250c4d97771CbDb3cdf85d761E03e",
  "confederation_id": "satfi-m1-conf", "btc_signers": ["1", "2"], "session_seconds": 172800,

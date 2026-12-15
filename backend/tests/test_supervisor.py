@@ -490,3 +490,17 @@ def test_mint_operator_minter_carries_withdrawals_and_bitcoin_signing(home):
         sup.send_signal(signal.SIGTERM)
         sup.wait(timeout=10)
         subprocess.run(["pkill", "-f", str(home / "satfi-sdk/tools/satoshifi_minter.py")])
+
+
+def test_mint_admission_from_payment_config_reaches_the_signer(home):
+    (home / "satfi-sdk/tools/satoshifi_autosign.py").write_text("import time\ntime.sleep(3600)\n")
+    (home / ".satoshifi/btc-payments.json").write_text(json.dumps(dict(PAYMENTS, mint_admission="0xb94b139d7C954D803C0E845842F664019609ed0d")))
+    sup = spawn(home, "sign")
+    try:
+        script = str(home / "satfi-sdk/tools/satoshifi_autosign.py")
+        assert wait_for(lambda: alive(script))
+        argv = _argv_of(script)
+        assert argv[argv.index("--mint-admission") + 1] == "0xb94b139d7C954D803C0E845842F664019609ed0d"
+    finally:
+        sup.send_signal(signal.SIGTERM)
+        sup.wait(timeout=10)

@@ -307,6 +307,7 @@ def parse(argv):
     p.add_argument("--once", action="store_true")
     withdrawals.add_arguments(p)
     autosign.btcsign.add_arguments(p)
+    p.add_argument("--mint-admission", help="embedded signer also signs the admission's open mint session")
     a = p.parse_args(argv)
     if a.btc_escrow and not a.btc_signing_board:
         a.btc_signing_board = a.signing_board      # the minter's own Bitcoin signing board
@@ -336,7 +337,7 @@ def signer_for(a):
                             api=a.api, event_config=a.event_config, event_command=a.event_command,
                             btc_escrow=a.btc_escrow, btc_signing_board=a.btc_signing_board,
                             btc_from_block=a.btc_from_block, btc_logs_chunk=a.btc_logs_chunk,
-                            btc_retry_seconds=a.btc_retry_seconds)
+                            btc_retry_seconds=a.btc_retry_seconds, mint_admission=a.mint_admission)
     return autosign.Signer(ns)
 
 

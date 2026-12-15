@@ -33,6 +33,7 @@ mcfg() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2
 # Local, per-machine: present on custodians holding a Bitcoin signer share (sign bound S -> BTC batches).
 PAYMENTS="$H/btc-payments.json"
 pcfg() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])" "$PAYMENTS" "$1"; }
+pget() { "$PY" -c "import json,sys;print(json.load(open(sys.argv[1])).get(sys.argv[2],''))" "$PAYMENTS" "$1"; }
 # Local, per-machine: present only on the operator of S -> BTC withdrawals (next to minter.json).
 WITHDRAWALS="$H/withdrawals.json"
 wcfg() { "$PY" -c "import json,sys;v=json.load(open(sys.argv[1]))[sys.argv[2]];print(' '.join(v) if isinstance(v,list) else v)" "$WITHDRAWALS" "$1"; }
@@ -273,6 +274,8 @@ command_for() {
           # The minter signs on its own --signing-board; the autosigner gets it explicitly (see below).
           pay=(--btc-escrow "$(pcfg escrow)" --btc-from-block "$(pcfg from_block)"
                --btc-logs-chunk "$(pcfg logs_chunk)" --btc-retry-seconds "$(pcfg retry_seconds)")
+          # Mint sessions of the confederation's BitcoinMintAdmission are signed by the same custodians.
+          ma=$(pget mint_admission); if [ -n "$ma" ]; then pay+=(--mint-admission "$ma"); fi
         fi
         if [ -f "$MINTER" ] && [ -f "$WITHDRAWALS" ]; then
           local signers; signers=$(wcfg btc_signers) || return 1

@@ -230,3 +230,61 @@ def test_run_cli_parses_indented_and_single_line_output(tmp_path):
     assert autosign.run_cli(["python3", str(script)])[1] == {"status": "CUSTODIAN_APPROVED"}
     script.write_text("print('garbage')\n")
     assert autosign.run_cli(["python3", str(script)])[1]["code"] == "UNPARSEABLE_OUTPUT"
+
+
+ADMISSION = "0xb94b139d7C954D803C0E845842F664019609ed0d"
+
+
+def mint_signer(setup, chain, reader):
+    make, sent, tmp = setup
+    s = make(chain, "--mint-admission", ADMISSION)
+    s.mint_reader = reader
+    return s
+
+
+def test_open_mint_session_is_signed_with_conf_key_until_finalized(setup):
+    _, sent, tmp = setup
+    chain = Chain([], {("sign", 20): [dict(status="committed"), dict(status="signed"), dict(status="finalized")]})
+    state = dict(session=20, fresh=True)
+    s = mint_signer(setup, chain, lambda rpc, admission: (state["session"], state["fresh"]))
+    for _ in range(4):
+        s.tick()
+    assert [c[1] for c in chain.calls] == [20, 20, 20]             # no custodian approval for mint sessions
+    argv = chain.calls[0][2]
+    assert argv[argv.index("--mint-admission") + 1] == ADMISSION
+    assert argv[argv.index("--role") + 1] == "conf_ceremony"
+    assert argv[argv.index("--state") + 1].endswith("conf_ceremony.enc")
+    assert progress(tmp)["mint:20"]["phase"] == "done" and sent() == []
+
+
+def test_mint_session_waits_for_a_fresh_relay_and_ignores_empty_slots(setup):
+    chain = Chain([], {("sign", 21): [dict(status="committed")]})
+    state = dict(session=0, fresh=True)
+    s = mint_signer(setup, chain, lambda rpc, admission: (state["session"], state["fresh"]))
+    s.tick()
+    state.update(session=21, fresh=False)
+    s.tick()
+    assert chain.calls == []
+    state["fresh"] = True
+    s.tick()
+    assert [c[1] for c in chain.calls] == [21]
+
+
+def test_mint_signing_is_off_without_the_flag_or_the_conf_key(setup):
+    make, _, tmp = setup
+    called = []
+    s = make(Chain([], {}))
+    s.mint_reader = lambda *a: called.append(1) or (20, True)
+    s.tick()
+    s2 = make(Chain([], {}), "--mint-admission", ADMISSION, roles=("evm_ceremony",))
+    s2.mint_reader = lambda *a: called.append(1) or (20, True)
+    s2.tick()
+    assert called == []
+
+
+def test_mint_read_failure_is_logged_not_raised(setup, capsys):
+    def boom(*a):
+        raise ConnectionError("down")
+    s = mint_signer(setup, Chain([], {}), boom)
+    s.tick()
+    assert '"step": "mint-read"' in capsys.readouterr().out

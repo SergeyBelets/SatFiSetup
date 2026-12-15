@@ -136,10 +136,39 @@ class IntentReader:
         return [(session, self.intents[session]) for session in self.sessions]
 
 
+MINT_ABI = [
+    {"type": "function", "name": n, "stateMutability": "view", "inputs": ins, "outputs": [{"name": "", "type": t}]}
+    for n, ins, t in (("pool", [], "address"), ("nonce", [], "uint256"), ("deposits", [], "address"),
+                      ("spv", [], "address"), ("isFresh", [], "bool"),
+                      ("slotSession", [{"name": "n", "type": "uint256"}], "uint256"))]
+
+
+class MintReader:
+    """The open FROST session of a BitcoinMintAdmission slot, and whether the relay is fresh.
+
+    Mint sessions are not intents on the DKG board: the admission contract opens them and sign-evm reads
+    them with --mint-admission. Reads at "latest" only (public node, no archive credits); every check that
+    matters (intent, proof, relay, committee) is sign-evm's own. Links are immutable: resolved once."""
+
+    def __init__(self):
+        self.links = None
+
+    def __call__(self, rpc, admission):
+        from web3 import Web3
+        w3 = Web3(Web3.HTTPProvider(rpc, request_kwargs=dict(timeout=30)))
+        at = lambda address: w3.eth.contract(address=Web3.to_checksum_address(address), abi=MINT_ABI).functions
+        if self.links is None:
+            pool = at(admission).pool().call()
+            self.links = dict(pool=pool, spv=at(at(pool).deposits().call()).spv().call())
+        session = int(at(admission).slotSession(at(self.links["pool"]).nonce().call()).call())
+        return session, bool(at(self.links["spv"]).isFresh().call())
+
+
 class Signer:
-    def __init__(self, a, *, sessions=None, cli=run_cli):
+    def __init__(self, a, *, sessions=None, cli=run_cli, mint_reader=None):
         self.a = a
         self.read_sessions = sessions or IntentReader()
+        self.mint_reader = mint_reader or MintReader()
         self.cli = cli
         self.progress = Progress(a.progress)
         # Roles are stated explicitly: a state file alone does not prove membership (the operator's
@@ -172,13 +201,14 @@ class Signer:
     def common(self):
         return ["--board", self.a.board, "--rpc", self.rpc(), "--identity-file", self.a.identity_file]
 
-    def sign(self, session, intent, entry):
+    def sign(self, session, intent, entry, extra=()):
         role = intent.get("role")
         state = Path(self.a.directory) / (role + ".enc")
         code, result = self.cli([self.a.frost_signer, "dkg", "sign-evm", "--role", role, "--session", str(session),
                                  *self.common(), "--state", str(state),
                                  "--password-file", str(Path(self.a.directory) / "password"),
-                                 "--bitcoin-rpc", self.a.bitcoin_rpc, "--bitcoin-cookie", self.a.bitcoin_cookie])
+                                 "--bitcoin-rpc", self.a.bitcoin_rpc, "--bitcoin-cookie", self.a.bitcoin_cookie,
+                                 *extra])
         status = outcome(result)
         detail = result.get("detail", "")
         emit(session=session, role=role, step="sign", status=status, detail=detail)
@@ -220,8 +250,32 @@ class Signer:
 
     def tick(self):
         self.tick_intents()
+        if getattr(self.a, "mint_admission", None):
+            self.tick_mint()
         if self.payments is not None:
             self.payments.tick()
+
+    def tick_mint(self):
+        """Sign the open BTC -> S mint session of the admission slot (conf_ceremony), like a board intent.
+        Mint execution needs only the FROST authorization: no custodian approval step."""
+        if "conf_ceremony" not in self.enrolled:
+            return
+        try:
+            session, fresh = self.mint_reader(self.rpc(), self.a.mint_admission)
+        except Exception as exc:
+            emit(step="mint-read", status="ERROR", code=type(exc).__name__)
+            return
+        if not session:
+            return
+        entry = self.progress.get("mint:%d" % session)
+        if entry["phase"] != "sign":
+            return
+        if not fresh:
+            return                                  # the mint intent's proof needs a fresh relay; no archive reads
+        self.sign(session, {"role": "conf_ceremony"}, entry, extra=("--mint-admission", self.a.mint_admission))
+        if entry["phase"] == "approve":
+            entry["phase"] = "done"
+        self.progress.save()
 
     def tick_intents(self):
         try:
@@ -268,6 +322,7 @@ def parse(argv):
     p.add_argument("--event-config")
     p.add_argument("--event-command", choices=("event", "op-event"), default="event")
     btcsign.add_arguments(p)
+    p.add_argument("--mint-admission", help="BitcoinMintAdmission: also sign its open mint session (conf_ceremony)")
     a = p.parse_args(argv)
     if a.event_config and not a.api:
         p.error("--event-config needs --api")
