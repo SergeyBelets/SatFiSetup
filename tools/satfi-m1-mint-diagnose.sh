@@ -4,6 +4,15 @@
 # Changes nothing, sends nothing, prints no key, cookie, password or provider URL.
 #   bash satfi-m1-mint-diagnose.sh [deposit txid]          (default: the first satfi-m1 deposit)
 set -uo pipefail
+# The custodian may run under another macOS/Linux user than the one at the keyboard: run as that user.
+if [ ! -d "$HOME/.satoshifi" ]; then
+  OWNER=$(ps -A -o user= -o command= | grep -E "satoshifi_(minter|autosign).py" | grep -v grep | awk '{print $1}' | head -1)
+  if [ -n "$OWNER" ] && [ "$OWNER" != "$(id -un)" ]; then
+    echo "The custodian runs as user '$OWNER', not '$(id -un)'. Re-running as '$OWNER' (sudo may ask for YOUR password)."
+    exec sudo -u "$OWNER" -H bash "$0" "$@"
+  fi
+  echo "STOP: no ~/.satoshifi for $(id -un) and no running custodian found"; exit 1
+fi
 H="$HOME/.satoshifi"; SDK="$HOME/satfi-sdk"; RUN="$H/run"
 PY="$SDK/signer-agent/.venv/bin/python"; FS="$SDK/signer-agent/.venv/bin/frost-signer"
 BOARD=0xf2579DF58287563DD7D41e3032dd4BEC52383719
