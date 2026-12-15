@@ -164,7 +164,9 @@ def test_release_budget_and_supervisor_pass_it():
     import json
     config = json.loads((ROOT / "tools" / "satoshifi-start.json").read_text())
     assert config["evm_router_archive_daily_credits"] == 5000000
-    assert '--archive-daily-credits "$(cfg evm_router_archive_daily_credits)"' in (ROOT / "tools/satoshifi-run.sh").read_text()
+    run = (ROOT / "tools/satoshifi-run.sh").read_text()
+    # A per-machine share of a shared provider key overrides the release budget.
+    assert '--archive-daily-credits "$(cat "$H/archive-daily-credits" 2>/dev/null || cfg evm_router_archive_daily_credits)"' in run
     with pytest.raises(ValueError, match="BUDGET_INVALID"):
         router.Router("http://current", "http://archive", 0, 5000, daily_credits=0)
 

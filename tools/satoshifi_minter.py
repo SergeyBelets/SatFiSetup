@@ -53,6 +53,8 @@ RESERVE_ABI = [
 REGISTRY_ABI = [
     {"type": "function", "name": "depth", "stateMutability": "view", "inputs": [],
      "outputs": [{"name": "", "type": "uint32"}]},
+    {"type": "function", "name": "spv", "stateMutability": "view", "inputs": [],
+     "outputs": [{"name": "", "type": "address"}]},
     {"type": "function", "name": "consumed", "stateMutability": "view",
      "inputs": [{"name": "", "type": "bytes32"}], "outputs": [{"name": "", "type": "bool"}]},
 ]
@@ -62,6 +64,8 @@ SAT = 10 ** 10
 EXECUTE_WAIT = {"AWAITING_PARTICIPANTS", "BTC_MINT_AUTHORIZATION_NOT_APPROVED", "BTC_MINT_AUTHORIZATION_NOT_FINALIZED",
                 "BTC_MINT_PROOF_OR_ALLOCATION", "MAINNET_RELAY_STALE"}
 EXECUTE_DONE = {"BTC_FUNDING_EXECUTED"}
+FRESH_ABI = [{"type": "function", "name": "isFresh", "stateMutability": "view", "inputs": [],
+              "outputs": [{"name": "", "type": "bool"}]}]
 PROPOSE_DONE = {"AWAITING_PARTICIPANTS"}
 
 
@@ -74,6 +78,7 @@ class Chain:
         self.a = a
         self.Web3 = Web3
         self.bitcoin = BitcoinRPC(a.bitcoin_rpc, a.bitcoin_cookie, "mainnet")
+        self.spv = None
 
     def w3(self):
         return self.Web3(self.Web3.HTTPProvider(Path(self.a.rpc_file).read_text().strip(), request_kwargs=dict(timeout=30)))
@@ -84,7 +89,12 @@ class Chain:
         block = read_block(w3, self.a.confirmations).number
         reserve = w3.eth.contract(address=self.Web3.to_checksum_address(self.a.reserve), abi=RESERVE_ABI)
         registry = w3.eth.contract(address=reserve.functions.deposits().call(block_identifier=block), abi=REGISTRY_ABI)
-        return dict(w3=w3, block=block, reserve=reserve, registry=registry,
+        if self.spv is None:                        # immutable link: the SPV adapter of the deposit registry
+            self.spv = registry.functions.spv().call(block_identifier=block)
+        # Relay freshness is a function of time, read at "latest" (public node, no archive credits). Every
+        # SDK attempt on a stale relay only returns MAINNET_RELAY_STALE after hundreds of archive reads.
+        fresh = bool(w3.eth.contract(address=self.spv, abi=FRESH_ABI).functions.isFresh().call(block_identifier="latest"))
+        return dict(w3=w3, block=block, reserve=reserve, registry=registry, fresh=fresh,
                     depth=int(registry.functions.depth().call(block_identifier=block)),
                     script=bytes(reserve.functions.payoutScript().call(block_identifier=block)).hex())
 
@@ -203,6 +213,8 @@ class Minter:
             entry["deadline"] = int(self.now()) + self.a.deadline_seconds
             entry["phase"] = "propose"
             self.progress.save()                    # the deadline is fixed before the SDK sees it
+        if entry["phase"] in ("propose", "execute") and not snap.get("fresh", True):
+            return                                  # relay stale: wait without spending archive reads
         if entry["phase"] == "propose":
             status = self.run_sdk("btc-mint-propose", entry, key)
             if status in PROPOSE_DONE:

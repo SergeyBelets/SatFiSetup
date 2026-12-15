@@ -3,7 +3,7 @@
 # satfi-m1, custodian machine: ONE idempotent command that brings the machine to the current release and
 # never stops halfway. Safe to run again at any time; it returns within about a minute.
 #
-#   INFURA_KEY=<32 hex> bash ~/satfi-sdk/tools/satfi-m1-custodian-apply.sh     (key optional)
+#   INFURA_KEY=<32 hex> ARCHIVE_CREDITS=<credits/day> bash ~/satfi-sdk/tools/satfi-m1-custodian-apply.sh  (both optional)
 #
 # Now:   - archive RPC -> Infura with this key, only when a key is given and differs from the current one
 #          (satfi-m1-custodian-update.sh step 1; the router restart does not touch signing);
@@ -65,6 +65,12 @@ if [ -n "${INFURA_KEY:-}" ]; then
   fi
 fi
 unset INFURA_KEY
+# Several machines share one provider key: each gets its own share of the key's daily credits.
+if [ -n "${ARCHIVE_CREDITS:-}" ]; then
+  case "$ARCHIVE_CREDITS" in *[!0-9]*|"") echo "STOP: ARCHIVE_CREDITS must be a number"; exit 1 ;; esac
+  ( umask 077; printf '%s\n' "$ARCHIVE_CREDITS" > "$H/archive-daily-credits" )
+  say "v=$VERSION archive budget $ARCHIVE_CREDITS credits/day (router restart in the background)"
+fi
 SETUP_NO_RESTART=1 bash "$SDK/tools/satfi-m1-withdrawals-setup.sh" > "$H/apply-setup.out" 2>&1 \
   || { echo "STOP: $(grep -m1 STOP "$H/apply-setup.out")"; exit 1; }
 say "v=$VERSION applied now: router $ROUTER_STATE; config $(grep -c written "$H/apply-setup.out") written"

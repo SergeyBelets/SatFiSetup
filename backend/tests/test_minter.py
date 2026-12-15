@@ -251,3 +251,26 @@ def test_failed_alert_is_logged(tmp_path, monkeypatch, capsys):
     chain.outputs[(TXID, 0)] = (9, SCRIPT, 1)
     m.tick()
     assert "EVENT_NOT_SENT" in capsys.readouterr().out
+
+
+def test_stale_relay_spends_no_sdk_attempts(tmp_path):
+    m, chain, sdk, clock = make(tmp_path, {"btc-mint-propose": [{"status": "AWAITING_PARTICIPANTS", "session": 9}],
+                                           "btc-mint-execute": [{"status": "BTC_FUNDING_EXECUTED"}]})
+    chain.outputs[(TXID, 0)] = (6, SCRIPT, 2000)
+    fresh = [False]
+    plain = chain.snapshot
+    chain.snapshot = lambda: dict(plain(), fresh=fresh[0])
+    for _ in range(3):
+        m.tick()
+        clock.t += 600
+    assert sdk.calls == [] and entry(m)["phase"] == "propose"    # matured, but nothing runs while stale
+    fresh[0] = True
+    m.tick()
+    assert [a[2] for a in sdk.calls] == ["btc-mint-propose"]
+    fresh[0] = False
+    clock.t += 600
+    m.tick()
+    assert len(sdk.calls) == 1                                   # execute waits for freshness too
+    fresh[0] = True
+    m.tick()
+    assert entry(m)["phase"] == "done"

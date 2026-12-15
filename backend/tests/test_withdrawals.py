@@ -470,3 +470,19 @@ def test_minter_signs_bitcoin_payments_on_its_own_signing_board(tmp_path):
     (tmp_path / "btc_ceremony.enc").write_text("x")
     signer = minter.signer_for(a)
     assert signer.payments is not None and signer.payments.a.btc_signing_board == "0xs"
+
+
+def test_stale_relay_holds_bitcoin_steps_but_not_approval(tmp_path):
+    w, chain, sdk, clock = make(tmp_path, {"withdrawal-propose": [dict(status="AWAITING_PARTICIPANTS", session="5")],
+                                           "btc-prepare": [dict(status="BTC_PLAN_PREPARED")]})
+    chain.snapshot = lambda: dict(fresh=False)
+    w.tick()
+    assert sdk.actions() == ["withdrawal-propose"]               # EVM-only approval does not need the relay
+    w.progress.data["w:0"].update(phase="plan")
+    chain.req["prepared"] = True
+    clock.t += 600
+    w.tick()
+    assert sdk.actions() == ["withdrawal-propose"]
+    chain.snapshot = lambda: dict(fresh=True)
+    w.tick()
+    assert sdk.actions()[-1] == "btc-prepare"

@@ -105,6 +105,10 @@ AUTH_ABI = [
      "inputs": [{"name": "op", "type": "bytes32"}, {"name": "target", "type": "address"}],
      "outputs": [{"name": "", "type": "bool"}]},
 ]
+FRESH_ABI = [{"type": "function", "name": "isFresh", "stateMutability": "view", "inputs": [],
+              "outputs": [{"name": "", "type": "bool"}]}]
+SPV_ABI = [{"type": "function", "name": "spv", "stateMutability": "view", "inputs": [],
+            "outputs": [{"name": "", "type": "address"}]}]
 COORDINATOR_ABI = [
     {"type": "function", "name": "isFinalized", "stateMutability": "view",
      "inputs": [{"name": "sessionId", "type": "uint256"}], "outputs": [{"name": "", "type": "bool"}]},
@@ -183,8 +187,10 @@ class Chain:
             self.addresses = dict(pool=pool.address, escrow=escrow.address, auth=auth.address,
                                   coordinator=get(auth, "coordinator"), validator=get(pool, "getCustodianValidator"),
                                   batches=get(escrow, "batches"), deposits=get(reserve, "deposits"))
+            self.addresses["spv"] = get(c(self.addresses["deposits"], SPV_ABI), "spv")
         x = self.addresses
-        return dict(at=at, get=get, pool=c(x["pool"], POOL_ABI), escrow=c(x["escrow"], ESCROW_ABI),
+        fresh = bool(c(x["spv"], FRESH_ABI).functions.isFresh().call(block_identifier="latest"))
+        return dict(at=at, get=get, fresh=fresh, pool=c(x["pool"], POOL_ABI), escrow=c(x["escrow"], ESCROW_ABI),
                     auth=c(x["auth"], AUTH_ABI), coordinator=c(x["coordinator"], COORDINATOR_ABI),
                     validator=c(x["validator"], VALIDATOR_ABI), batches=c(x["batches"], BATCHES_ABI),
                     deposits=c(x["deposits"], DEPOSITS_ABI))
@@ -426,6 +432,8 @@ class Withdrawals:
     def step(self, s, entry):
         if entry["phase"] == "done" or self.now() < entry.get("retry_at", 0):
             return
+        if entry["phase"] != "approve" and not s.get("fresh", True):
+            return                                  # Bitcoin steps need a fresh relay: wait without archive reads
         if entry["phase"] in ("approve", "plan"):
             r = self.chain.request(s, entry["id"])
             if r["cancelled"] or r["processed"]:
