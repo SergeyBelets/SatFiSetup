@@ -52,7 +52,7 @@ if "heartbeat" not in old_scope or old_scope["heartbeat"] != conf["heartbeat"]:
     raise SystemExit("STOP: stored scope heartbeat differs from the config; nothing changed")
 new_scope = dict(old_scope, heartbeat=new["heartbeat"])
 changed = sorted(k for k in set(old_scope) | set(new_scope) if old_scope.get(k) != new_scope.get(k))
-assert changed == ["heartbeat"], changed
+assert changed in ([], ["heartbeat"]), changed   # [] when the interval is already 40 min or shorter
 items = [x for x in open(env_path, "rb").read().split(b"\0") if x]
 env = dict(x.split(b"=", 1) for x in items)
 old_fee = env.get(b"SATOSHIFI_MAX_FEE_PER_GAS_WEI", b"-").decode()
@@ -61,7 +61,8 @@ if not tip.isdigit() or int(tip) > max_fee:
     raise SystemExit("STOP: priority fee %s above the new max fee; nothing changed" % tip)
 env[b"SATOSHIFI_MAX_FEE_PER_GAS_WEI"] = str(max_fee).encode()
 # All checks passed: write scope, config, environment.
-db.execute("UPDATE meta SET body=? WHERE key='scope'", (canonical(new_scope),))
+if changed:
+    db.execute("UPDATE meta SET body=? WHERE key='scope'", (canonical(new_scope),))
 for path, data, mode in ((conf_path, json.dumps(new, indent=1).encode(), 0o600),
                          (env_path, b"".join(k + b"=" + v + b"\0" for k, v in env.items()), 0o600)):
     with open(path + ".new", "wb") as f:
