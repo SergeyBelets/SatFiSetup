@@ -43,6 +43,13 @@ window.CONFIG = Object.freeze({
     bitcoinScope: 'bip122:000000000019d6689c085ae165831e93',
     bitcoinExplorerTx: 'https://mempool.space/tx/'
   }),
+  /* Wrapper -> BTC withdrawals. Contracts, event range and explorer links are those of CONFIG.DEPOSIT. */
+  WITHDRAW: Object.freeze({
+    PAGE_PATH: '/withdraw.html',
+    deadlineDays: 7,                    /* request deadline written into the withdrawal terms */
+    requestConfirmations: 1,
+    statusRefreshSeconds: 60
+  }),
   CONFEDERATION: Object.freeze({
     API_BASE: 'https://api.btcyield.online/v1',
     SITE_ORIGIN: 'https://btcyield.online',
